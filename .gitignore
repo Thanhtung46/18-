@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env
+
+# Marimo & Jupyter
+__marimo__/
+.ipynb_checkpoints/
+
+# Weights & Biases / Experiment logs
+wandb/
+runs/
+lightning_logs/
+
+# Checkpoints & large model weights
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+
+# Datasets (host large datasets on Hugging Face / Kaggle)
+data/*
+!data/.gitkeep
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

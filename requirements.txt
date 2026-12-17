@@ -1,0 +1,14 @@
+# Core numerical & ML libraries (allowed by project specification)
+numpy>=1.24.0,<2.0.0
+scipy>=1.10.0
+scikit-learn>=1.3.0
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Visualization & tabular reporting
+matplotlib>=3.7.0
+pandas>=2.0.0
+
+# Notebook & experiment tracking
+marimo>=0.9.0
+wandb>=0.16.0
