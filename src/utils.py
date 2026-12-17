@@ -1,18 +1,26 @@
-"""Utility functions for reproducibility, data loading, scheduling, and W&B logging."""
+"""Utility functions for reproducibility, pure-PyTorch data loading, scheduling, and W&B logging.
+
+Uses only Python standard library, NumPy, SciPy, and PyTorch (zero torchvision dependency).
+"""
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
+import pickle
 import random
+import tarfile
+import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 import numpy as np
+import scipy.io
 import torch
-from torch.utils.data import ConcatDataset, DataLoader, Dataset, Subset
-from torchvision import datasets, transforms
+import torch.nn.functional as F
+from torch.utils.data import DataLoader, Dataset
 
 
 @dataclass
@@ -130,105 +138,257 @@ def get_device() -> torch.device:
     return torch.device("cpu")
 
 
-class IndexedTwoViewDataset(Dataset):
-    """Dataset wrapper returning sample index, raw view, two augmented views, and label.
+class SimCLRAugmenter:
+    """Pure-PyTorch SimCLR image augmentation pipeline (no torchvision required).
 
-    This matches LFSS Algorithm 1, where each sample x_i is augmented twice into
-    (x_i^o, x_i^t) for contrastive/self-distillation losses while global K-means
-    and sample stability tracking use the unaugmented image x_i.
+    Applies RandomResizedCrop, optional RandomHorizontalFlip, ColorJitter
+    (brightness, contrast, saturation), RandomGrayscale, and channel-wise
+    normalization directly on float tensors in ``[0, 1]``.
 
     Args:
-        base_dataset: Underlying dataset returning (PIL image, label).
-        aug_transform: Stochastic augmentation pipeline (SimCLR style).
-        eval_transform: Deterministic evaluation normalization pipeline.
+        mean: Per-channel normalization mean ``(R, G, B)``.
+        std: Per-channel normalization standard deviation ``(R, G, B)``.
+        image_size: Output spatial resolution (default 32).
+        allow_hflip: Enable random horizontal flip (disable for digits like SVHN).
     """
 
     def __init__(
         self,
-        base_dataset: Dataset,
-        aug_transform: Callable,
-        eval_transform: Callable,
+        mean: tuple[float, float, float],
+        std: tuple[float, float, float],
+        image_size: int = 32,
+        allow_hflip: bool = True,
     ) -> None:
-        self.base_dataset = base_dataset
-        self.aug_transform = aug_transform
-        self.eval_transform = eval_transform
+        self.mean = torch.tensor(mean, dtype=torch.float32).view(3, 1, 1)
+        self.std = torch.tensor(std, dtype=torch.float32).view(3, 1, 1)
+        self.image_size = image_size
+        self.allow_hflip = allow_hflip
+
+    def normalize(self, x: torch.Tensor) -> torch.Tensor:
+        """Apply channel-wise standardization to an image tensor.
+
+        Args:
+            x: Float tensor of shape ``(3, H, W)`` in ``[0, 1]``.
+
+        Returns:
+            Normalized tensor of shape ``(3, H, W)``.
+        """
+        return (x - self.mean) / self.std
+
+    def _random_resized_crop(self, x: torch.Tensor) -> torch.Tensor:
+        """Crop a random sub-region (scale 0.2..1.0) and resize to ``image_size``."""
+        _, height, width = x.shape
+        area = float(height * width)
+        crop_h, crop_w = height, width
+
+        for _ in range(10):
+            target_area = random.uniform(0.2, 1.0) * area
+            aspect_ratio = math.exp(random.uniform(math.log(0.75), math.log(4.0 / 3.0)))
+            w = int(round(math.sqrt(target_area * aspect_ratio)))
+            h = int(round(math.sqrt(target_area / aspect_ratio)))
+            if 0 < w <= width and 0 < h <= height:
+                crop_h, crop_w = h, w
+                break
+
+        top = random.randint(0, height - crop_h)
+        left = random.randint(0, width - crop_w)
+        cropped = x[:, top : top + crop_h, left : left + crop_w].unsqueeze(0)
+        resized = F.interpolate(
+            cropped,
+            size=(self.image_size, self.image_size),
+            mode="bilinear",
+            align_corners=False,
+        )
+        return resized.squeeze(0)
+
+    @staticmethod
+    def _color_jitter(x: torch.Tensor) -> torch.Tensor:
+        """Apply random brightness, contrast, and saturation jitter (strength 0.4)."""
+        ops = ["brightness", "contrast", "saturation"]
+        random.shuffle(ops)
+        out = x
+        for op in ops:
+            factor = random.uniform(0.6, 1.4)
+            if op == "brightness":
+                out = out * factor
+            elif op == "contrast":
+                mean_val = out.mean(dim=(1, 2), keepdim=True)
+                out = (out - mean_val) * factor + mean_val
+            elif op == "saturation":
+                gray = (
+                    0.2989 * out[0:1] + 0.5870 * out[1:2] + 0.1140 * out[2:3]
+                )
+                out = (out - gray) * factor + gray
+            out = out.clamp(0.0, 1.0)
+        return out
+
+    @staticmethod
+    def _to_grayscale(x: torch.Tensor) -> torch.Tensor:
+        """Convert 3-channel RGB tensor to 3-channel luminance grayscale."""
+        gray = 0.2989 * x[0:1] + 0.5870 * x[1:2] + 0.1140 * x[2:3]
+        return gray.expand_as(x)
+
+    def augment(self, x: torch.Tensor) -> torch.Tensor:
+        """Generate one SimCLR-augmented and normalized view from a ``[0, 1]`` tensor.
+
+        Args:
+            x: Float tensor of shape ``(3, H, W)`` in ``[0, 1]``.
+
+        Returns:
+            Augmented and normalized tensor of shape ``(3, image_size, image_size)``.
+        """
+        out = self._random_resized_crop(x)
+        if self.allow_hflip and random.random() < 0.5:
+            out = torch.flip(out, dims=[2])
+        if random.random() < 0.8:
+            out = self._color_jitter(out)
+        if random.random() < 0.2:
+            out = self._to_grayscale(out)
+        return self.normalize(out)
+
+
+class IndexedTwoViewDataset(Dataset):
+    """Dataset returning sample index, raw view, two augmented views, and label.
+
+    Matches LFSS Algorithm 1: each sample ``x_i`` is augmented twice into
+    ``(x_i^o, x_i^t)`` while global K-means and stability tracking use the
+    unaugmented normalized image ``x_raw``.
+
+    Args:
+        images: Image array of shape ``(N, 3, 32, 32)`` with dtype ``uint8``.
+        labels: Integer label array of shape ``(N,)``.
+        augmenter: ``SimCLRAugmenter`` instance.
+    """
+
+    def __init__(
+        self,
+        images: np.ndarray,
+        labels: np.ndarray,
+        augmenter: SimCLRAugmenter,
+    ) -> None:
+        self.images = images
+        self.labels = labels
+        self.augmenter = augmenter
 
     def __len__(self) -> int:
-        return len(self.base_dataset)
+        return len(self.labels)
 
     def __getitem__(
         self, index: int
     ) -> tuple[int, torch.Tensor, torch.Tensor, torch.Tensor, int]:
-        image, label = self.base_dataset[index]
-        x_raw = self.eval_transform(image)
-        x_o = self.aug_transform(image)
-        x_t = self.aug_transform(image)
-        return index, x_raw, x_o, x_t, int(label)
+        img = torch.from_numpy(self.images[index]).float().div_(255.0)  # (3, 32, 32)
+        x_raw = self.augmenter.normalize(img)
+        x_o = self.augmenter.augment(img)
+        x_t = self.augmenter.augment(img)
+        return index, x_raw, x_o, x_t, int(self.labels[index])
 
 
-def build_transforms(
-    dataset_name: str, image_size: int = 32
-) -> tuple[transforms.Compose, transforms.Compose]:
-    """Create SimCLR-style augmentation and deterministic eval transforms.
+def _download_file(url: str, dest: Path) -> Path:
+    """Download a file via ``urllib`` if it does not already exist locally."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        urllib.request.urlretrieve(url, str(dest))
+    return dest
+
+
+def _load_cifar10(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Download and parse CIFAR-10 (train + test = 60,000 samples) using stdlib.
 
     Args:
-        dataset_name: One of 'cifar10', 'svhn', or 'fashion_mnist'.
-        image_size: Target spatial resolution (default 32).
+        data_root: Directory for caching archive and extracted batches.
 
     Returns:
-        Tuple of ``(aug_transform, eval_transform)``.
+        Tuple ``(images, labels)`` with shapes ``(60000, 3, 32, 32)`` and ``(60000,)``.
     """
-    name = dataset_name.lower()
-    if name == "cifar10":
-        mean, std = (0.4914, 0.4822, 0.4465), (0.2023, 0.1994, 0.2010)
-        extra_pre: list[Any] = []
-        allow_hflip = True
-    elif name == "svhn":
-        mean, std = (0.4377, 0.4438, 0.4728), (0.1980, 0.2010, 0.1970)
-        extra_pre = []
-        # Horizontal flipping changes digit semantics (e.g., 2 vs 5), so disable it.
-        allow_hflip = False
-    elif name == "fashion_mnist":
-        mean, std = (0.2860, 0.2860, 0.2860), (0.3530, 0.3530, 0.3530)
-        extra_pre = [
-            transforms.Resize((image_size, image_size)),
-            transforms.Grayscale(num_output_channels=3),
-        ]
-        allow_hflip = True
-    else:
-        raise ValueError(f"Unsupported dataset: {dataset_name}")
+    url = "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz"
+    archive = _download_file(url, data_root / "cifar-10-python.tar.gz")
+    extract_dir = data_root / "cifar-10-batches-py"
+    if not extract_dir.exists():
+        with tarfile.open(archive, "r:gz") as tar:
+            tar.extractall(path=data_root)
 
-    aug_ops: list[Any] = [
-        *extra_pre,
-        transforms.RandomResizedCrop(image_size, scale=(0.2, 1.0)),
-    ]
-    if allow_hflip:
-        aug_ops.append(transforms.RandomHorizontalFlip(p=0.5))
+    batch_files = [f"data_batch_{i}" for i in range(1, 6)] + ["test_batch"]
+    all_images: list[np.ndarray] = []
+    all_labels: list[np.ndarray] = []
 
-    aug_ops.extend(
-        [
-            transforms.RandomApply(
-                [transforms.ColorJitter(0.4, 0.4, 0.4, 0.1)], p=0.8
-            ),
-            transforms.RandomGrayscale(p=0.2),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=mean, std=std),
-        ]
+    for fname in batch_files:
+        with (extract_dir / fname).open("rb") as handle:
+            entry = pickle.load(handle, encoding="bytes")
+        imgs = entry[b"data"].reshape(-1, 3, 32, 32)
+        lbls = np.asarray(entry[b"labels"], dtype=np.int64)
+        all_images.append(imgs)
+        all_labels.append(lbls)
+
+    return np.concatenate(all_images, axis=0), np.concatenate(all_labels, axis=0)
+
+
+def _load_svhn(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Download and parse SVHN test split (26,032 samples) using ``scipy.io``.
+
+    Args:
+        data_root: Directory for caching ``test_32x32.mat``.
+
+    Returns:
+        Tuple ``(images, labels)`` with shapes ``(26032, 3, 32, 32)`` and ``(26032,)``.
+    """
+    url = "http://ufldl.stanford.edu/housenumbers/test_32x32.mat"
+    mat_path = _download_file(url, data_root / "svhn" / "test_32x32.mat")
+    mat = scipy.io.loadmat(str(mat_path))
+    # Original X shape is (32, 32, 3, N) -> transpose to (N, 3, 32, 32).
+    images = np.transpose(mat["X"], (3, 2, 0, 1)).astype(np.uint8)
+    # In SVHN, digit '0' is encoded as label 10 -> map 10 -> 0.
+    labels = (mat["y"].reshape(-1).astype(np.int64)) % 10
+    return images, labels
+
+
+def _load_fashion_mnist(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Download and parse Fashion-MNIST (70,000 samples) resized to 3x32x32.
+
+    Args:
+        data_root: Directory for caching IDX ``.gz`` files.
+
+    Returns:
+        Tuple ``(images, labels)`` with shapes ``(70000, 3, 32, 32)`` and ``(70000,)``.
+    """
+    base_url = "https://github.com/zalandoresearch/fashion-mnist/raw/master/data/fashion/"
+    files = {
+        "train_img": "train-images-idx3-ubyte.gz",
+        "train_lbl": "train-labels-idx1-ubyte.gz",
+        "test_img": "t10k-images-idx3-ubyte.gz",
+        "test_lbl": "t10k-labels-idx1-ubyte.gz",
+    }
+    fdir = data_root / "fashion_mnist"
+    paths = {k: _download_file(base_url + v, fdir / v) for k, v in files.items()}
+
+    def _read_idx_images(path: Path) -> np.ndarray:
+        with gzip.open(path, "rb") as handle:
+            buf = np.frombuffer(handle.read(), dtype=np.uint8, offset=16)
+        return buf.reshape(-1, 1, 28, 28)
+
+    def _read_idx_labels(path: Path) -> np.ndarray:
+        with gzip.open(path, "rb") as handle:
+            return np.frombuffer(handle.read(), dtype=np.uint8, offset=8).astype(np.int64)
+
+    imgs_28 = np.concatenate(
+        [_read_idx_images(paths["train_img"]), _read_idx_images(paths["test_img"])],
+        axis=0,
     )
-
-    eval_ops: list[Any] = [
-        *extra_pre,
-        transforms.ToTensor(),
-        transforms.Normalize(mean=mean, std=std),
-    ]
-    return transforms.Compose(aug_ops), transforms.Compose(eval_ops)
+    lbls = np.concatenate(
+        [_read_idx_labels(paths["train_lbl"]), _read_idx_labels(paths["test_lbl"])],
+        axis=0,
+    )
+    # Resize 28x28 -> 32x32 and replicate to 3 channels.
+    imgs_t = torch.from_numpy(imgs_28).float()
+    imgs_32 = F.interpolate(imgs_t, size=(32, 32), mode="bilinear", align_corners=False)
+    imgs_rgb = imgs_32.repeat(1, 3, 1, 1).clamp(0.0, 255.0).to(torch.uint8).numpy()
+    return imgs_rgb, lbls
 
 
 def get_dataloaders(
     config: ExperimentConfig,
     subset_size: Optional[int] = None,
 ) -> tuple[DataLoader, DataLoader, int]:
-    """Build training and evaluation DataLoaders for the configured dataset.
+    """Build training and evaluation DataLoaders using pure Python/SciPy/PyTorch.
 
     Following Table 2 of the LFSS paper, CIFAR-10 combines train + test splits
     (60,000 samples) for unsupervised clustering evaluation.
@@ -242,29 +402,42 @@ def get_dataloaders(
     """
     data_root = Path(config.data_dir)
     data_root.mkdir(parents=True, exist_ok=True)
-
-    aug_tf, eval_tf = build_transforms(config.dataset, image_size=32)
     name = config.dataset.lower()
 
     if name == "cifar10":
-        train_ds = datasets.CIFAR10(root=str(data_root), train=True, download=True)
-        test_ds = datasets.CIFAR10(root=str(data_root), train=False, download=True)
-        base_ds: Dataset = ConcatDataset([train_ds, test_ds])
+        images, labels = _load_cifar10(data_root)
+        augmenter = SimCLRAugmenter(
+            mean=(0.4914, 0.4822, 0.4465),
+            std=(0.2023, 0.1994, 0.2010),
+            image_size=32,
+            allow_hflip=True,
+        )
     elif name == "svhn":
-        base_ds = datasets.SVHN(root=str(data_root), split="test", download=True)
+        images, labels = _load_svhn(data_root)
+        augmenter = SimCLRAugmenter(
+            mean=(0.4377, 0.4438, 0.4728),
+            std=(0.1980, 0.2010, 0.1970),
+            image_size=32,
+            allow_hflip=False,
+        )
     elif name == "fashion_mnist":
-        train_ds = datasets.FashionMNIST(root=str(data_root), train=True, download=True)
-        test_ds = datasets.FashionMNIST(root=str(data_root), train=False, download=True)
-        base_ds = ConcatDataset([train_ds, test_ds])
+        images, labels = _load_fashion_mnist(data_root)
+        augmenter = SimCLRAugmenter(
+            mean=(0.2860, 0.2860, 0.2860),
+            std=(0.3530, 0.3530, 0.3530),
+            image_size=32,
+            allow_hflip=True,
+        )
     else:
         raise ValueError(f"Unsupported dataset: {config.dataset}")
 
-    if subset_size is not None and subset_size < len(base_ds):
+    if subset_size is not None and subset_size < len(labels):
         rng = np.random.default_rng(config.seed)
-        indices = rng.choice(len(base_ds), size=subset_size, replace=False).tolist()
-        base_ds = Subset(base_ds, indices)
+        indices = rng.choice(len(labels), size=subset_size, replace=False)
+        images = images[indices]
+        labels = labels[indices]
 
-    wrapped_ds = IndexedTwoViewDataset(base_ds, aug_tf, eval_tf)
+    wrapped_ds = IndexedTwoViewDataset(images, labels, augmenter)
     num_samples = len(wrapped_ds)
     pin_memory = torch.cuda.is_available()
 
