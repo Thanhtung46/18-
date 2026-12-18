@@ -58,11 +58,13 @@ Toàn bộ **11 notebook thực nghiệm độc lập** trong [`notebooks/colab/
 ## 4. Cách chạy trên Kaggle (30 giờ GPU/tuần miễn phí, chạy nền tối đa 12 giờ/phiên)
 
 ### Cách A: Chạy trên giao diện Kaggle Notebook (Đơn giản nhất)
+> **Không cần upload thủ công thư mục `src/` hay cả repo lên Kaggle:** Bạn chỉ cần import duy nhất **01 file `.ipynb`**. Ngay tại **Bước 1** trong notebook, code đã cài sẵn lệnh tự động `git clone https://github.com/Thanhtung46/18-.git /kaggle/working/18` để kéo toàn bộ mã nguồn `src/` từ GitHub về Kaggle (chỉ cần bật **Internet: ON**).
+
 1. Vào [https://www.kaggle.com/code](https://www.kaggle.com/code) $\rightarrow$ **New Notebook**.
-2. Chọn **File $\rightarrow$ Import Notebook** $\rightarrow$ tải file `XX_...ipynb` được phân công từ máy (hoặc link GitHub).
+2. Chọn **File $\rightarrow$ Import Notebook** $\rightarrow$ chọn tab **GitHub** (dán `https://github.com/Thanhtung46/18-` rồi chọn file `notebooks/colab/XX_...ipynb`) **hoặc** tải trực tiếp file `XX_...ipynb` từ máy lên.
 3. Ở khung **Session options** bên phải:
    - **Accelerator:** chọn **GPU P100** (hoặc **GPU T4 x2**).
-   - **Internet:** bật **ON** *(bắt buộc để `git clone`, tải CIFAR-10/SVHN và log W&B)*.
+   - **Internet:** bật **ON** *(bắt buộc để cell Bước 1 tự `git clone` repo `18-`, tải CIFAR-10/SVHN và log W&B)*.
 4. **Gắn `WANDB_API_KEY` vào Kaggle Secrets:**
    - Trên thanh menu chọn **Add-ons $\rightarrow$ Secrets $\rightarrow$ Add Secret**.
    - **Label:** `WANDB_API_KEY` | **Value:** dán API key $\rightarrow$ tích chọn **Attach to notebook**.
