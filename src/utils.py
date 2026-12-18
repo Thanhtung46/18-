@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 import pickle
 import random
 import tarfile
@@ -599,10 +600,13 @@ def init_wandb_run(config: ExperimentConfig) -> Any:
         return None
     import wandb
 
+    run_id = os.environ.get("WANDB_RUN_ID") or config.run_name
     return wandb.init(
         project=config.wandb_project,
+        id=run_id,
         name=config.run_name,
         group=config.wandb_group,
         tags=[config.dataset, config.method],
         config=config.to_dict(),
+        resume="allow",
     )
