@@ -72,8 +72,8 @@ def _(PROJECT_ROOT, mo):
     EXECUTION_MODE = "eval_from_checkpoint"
     USE_WANDB = False
     WANDB_PROJECT = "dm-lab3-lfss-group18"
-    ABLATION_EPOCHS = 250
-    WARMUP_EPOCHS = 100
+    ABLATION_EPOCHS = 1000
+    WARMUP_EPOCHS = 200
     SEED = 42
 
     CKPT_ROOT = PROJECT_ROOT / "checkpoints"
@@ -172,8 +172,11 @@ def _(
     else:
         for _label, _tag, *_ in _variants:
             _res_file = CKPT_ROOT / f"exp2_ablation_{_tag}_seed{SEED}" / "results.json"
+            _shared_file = CKPT_ROOT / f"exp1_cifar10_{_tag}_seed{SEED}" / "results.json"
             if _res_file.exists():
                 ablation_results[_label] = load_json(_res_file)
+            elif _shared_file.exists():
+                ablation_results[_label] = load_json(_shared_file)
             else:
                 _using_placeholder = True
                 _ref = PAPER_TABLE4[_label]
@@ -308,8 +311,14 @@ def _(
         }
         for _d in _deltas:
             _fp = CKPT_ROOT / f"exp2_delta_{str(_d).replace('.', 'p')}_seed{SEED}" / "results.json"
+            _shared_d01 = CKPT_ROOT / f"exp1_cifar10_lfss_seed{SEED}" / "results.json"
             if _fp.exists():
                 _r = load_json(_fp)["final_metrics"]
+                _delta_acc.append(_r["ACC_mean"])
+                _delta_nmi.append(_r["NMI_mean"])
+                _delta_ari.append(_r["ARI_mean"])
+            elif _d == 0.1 and _shared_d01.exists():
+                _r = load_json(_shared_d01)["final_metrics"]
                 _delta_acc.append(_r["ACC_mean"])
                 _delta_nmi.append(_r["NMI_mean"])
                 _delta_ari.append(_r["ARI_mean"])
