@@ -262,7 +262,7 @@ class IndexedTwoViewDataset(Dataset):
         labels: Integer label array of shape ``(N,)``.
         augmenter: ``SimCLRAugmenter`` instance.
         eval_mode: When ``True``, skip random two-view augmentation and return
-            only normalized raw images to accelerate feature extraction.
+            .only normalized raw images to accelerate feature extraction.
     """
 
     def __init__(

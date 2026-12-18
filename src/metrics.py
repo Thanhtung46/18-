@@ -10,7 +10,7 @@ from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
 
 def clustering_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Compute Clustering Accuracy (ACC) via optimal Hungarian label matching.
+    """.Compute Clustering Accuracy (ACC) via optimal Hungarian label matching.
 
     Args:
         y_true: Ground-truth integer labels, shape ``(N,)``.
