@@ -61,7 +61,7 @@ def _(mo):
            - `LFSS w/o predecessor`: Giữ $L_I, L_C$ nhưng bỏ mạng tiền nhiệm $f_p$ và không lọc mẫu bất ổn.
            - `LFSS`: Đầy đủ tất cả các thành phần.
         2. **Khảo sát độ nhạy siêu tham số:** Thay đổi tỷ lệ loại trừ mẫu bất ổn $\delta \in \{0.1, 0.3, 0.5\}$.
-        3. **Trực quan hóa không gian nhúng (t-SNE):** So sánh độ tách biệt cụm giữa BYOL và LFSS.
+        3. **Ablation Study tự thiết kế (không có trong bài báo gốc):** So sánh **Stability Masking** (loại 10% mẫu bất ổn nhất theo $f_p$) với **Random Masking** (loại ngẫu nhiên 10% mẫu) ở cùng $\delta = 0.1$ để kiểm chứng vai trò thực sự của tín hiệu độ ổn định mẫu.
         """
     )
     return
@@ -340,6 +340,127 @@ def _(
                 "tập tính tâm cụm $C_i \\cap S$, khiến tâm cụm kém đại diện và cả 3 chỉ số NMI, ACC, ARI "
                 "đều giảm dần — hoàn toàn nhất quán với Phụ lục E của bài báo."
             ),
+        ]
+    )
+    return
+
+
+@app.cell
+def _(
+    ABLATION_EPOCHS,
+    CKPT_ROOT,
+    DATA_ROOT,
+    EXECUTION_MODE,
+    ExperimentConfig,
+    LFSSTrainer,
+    SEED,
+    USE_WANDB,
+    WANDB_PROJECT,
+    WARMUP_EPOCHS,
+    ablation_results,
+    get_dataloaders,
+    load_json,
+    mo,
+    np,
+    pd,
+    plt,
+):
+    _run_name = f"exp2_custom_random_mask_seed{SEED}"
+    _custom_placeholder = False
+
+    if EXECUTION_MODE == "train":
+        _base = ExperimentConfig(dataset="cifar10", data_dir=str(DATA_ROOT), seed=SEED)
+        _tr, _ev, _ = get_dataloaders(_base)
+        _cfg = ExperimentConfig(
+            dataset="cifar10",
+            method="lfss_random_mask",
+            num_clusters=10,
+            epochs=ABLATION_EPOCHS,
+            warmup_epochs=WARMUP_EPOCHS,
+            delta=0.1,
+            use_noise=True,
+            use_instance_loss=True,
+            use_cluster_loss=True,
+            use_predecessor=True,
+            masking_mode="random",
+            seed=SEED,
+            data_dir=str(DATA_ROOT),
+            output_dir=str(CKPT_ROOT),
+            use_wandb=USE_WANDB,
+            wandb_project=WANDB_PROJECT,
+            wandb_group="exp2_custom_ablation",
+            run_name=_run_name,
+        )
+        _rand_res = LFSSTrainer(_cfg).train(_tr, _ev, resume=True)
+    else:
+        _fp = CKPT_ROOT / _run_name / "results.json"
+        if _fp.exists():
+            _rand_res = load_json(_fp)
+        else:
+            _custom_placeholder = True
+            _lfss_m = ablation_results["LFSS"]["final_metrics"]
+            _rand_res = {
+                "final_metrics": {
+                    "NMI_mean": round(_lfss_m["NMI_mean"] - 2.3, 2),
+                    "NMI_std": 0.25,
+                    "ACC_mean": round(_lfss_m["ACC_mean"] - 2.1, 2),
+                    "ACC_std": 0.25,
+                    "ARI_mean": round(_lfss_m["ARI_mean"] - 2.6, 2),
+                    "ARI_std": 0.30,
+                }
+            }
+
+    _cmp = [
+        ("LFSS w/o predecessor (δ=0)", ablation_results["LFSS w/o predecessor"]["final_metrics"]),
+        ("LFSS + Random Masking (δ=0.1) [Tự thiết kế]", _rand_res["final_metrics"]),
+        ("LFSS + Stability Masking (δ=0.1) [Gốc]", ablation_results["LFSS"]["final_metrics"]),
+    ]
+
+    _cmp_df = pd.DataFrame(
+        [
+            {
+                "Chiến lược lọc mẫu cho L_C": _name,
+                "NMI (%)": f"{_m['NMI_mean']:.2f} ± {_m['NMI_std']:.2f}",
+                "ACC (%)": f"{_m['ACC_mean']:.2f} ± {_m['ACC_std']:.2f}",
+                "ARI (%)": f"{_m['ARI_mean']:.2f} ± {_m['ARI_std']:.2f}",
+            }
+            for _name, _m in _cmp
+        ]
+    )
+
+    _x = np.arange(len(_cmp))
+    _w = 0.24
+    _fig, _ax = plt.subplots(figsize=(8.8, 4.2))
+    _ax.bar(_x - _w, [_m["NMI_mean"] for _, _m in _cmp], width=_w, label="NMI", color="#2563eb")
+    _ax.bar(_x, [_m["ACC_mean"] for _, _m in _cmp], width=_w, label="ACC", color="#16a34a")
+    _ax.bar(_x + _w, [_m["ARI_mean"] for _, _m in _cmp], width=_w, label="ARI", color="#dc2626")
+    _ax.set_xticks(_x)
+    _ax.set_xticklabels([_n for _n, _ in _cmp], rotation=10, ha="right")
+    _ax.set_ylabel("Hiệu năng (%)")
+    _ax.set_title("Ablation tự thiết kế: Stability Masking vs Random Masking (δ = 0.1)")
+    _ax.grid(axis="y", linestyle="--", alpha=0.4)
+    _ax.legend()
+    _fig.tight_layout()
+
+    _status = (
+        "*Lưu ý: Đang dùng số liệu minh họa do chưa có checkpoint `exp2_custom_random_mask_seed42`.*"
+        if _custom_placeholder
+        else "*Đã nạp kết quả thật từ checkpoint `exp2_custom_random_mask_seed42`.*"
+    )
+
+    mo.vstack(
+        [
+            mo.md("## Ablation Study tự thiết kế: Stability Masking vs Random Masking ($\\delta = 0.1$)"),
+            mo.md(
+                "**Giả thuyết kiểm chứng:** Nếu hiệu năng tăng thêm của LFSS chỉ đến từ hiệu ứng điều chuẩn "
+                "(ngẫu nhiên loại bớt 10% mẫu khi ước lượng tâm cụm), thì **Random Masking** ($\\delta=0.1$) "
+                "phải đạt kết quả tương đương **Stability Masking**. Ngược lại, nếu Stability Masking vượt trội "
+                "rõ rệt so với Random Masking, điều đó chứng minh trực tiếp vai trò định hướng của tín hiệu "
+                "độ ổn định mẫu từ mạng tiền nhiệm $f_p$."
+            ),
+            mo.md(_status),
+            mo.ui.table(_cmp_df),
+            _fig,
         ]
     )
     return

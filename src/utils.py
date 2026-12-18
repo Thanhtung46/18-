@@ -53,6 +53,8 @@ class ExperimentConfig:
         use_instance_loss: Whether to include instance-level loss L_I.
         use_cluster_loss: Whether to include cluster-level loss L_C after warm-up.
         use_predecessor: Whether to use predecessor network f_p for stability signals.
+        masking_mode: Sample filtering strategy for L_C ('stability' for Eq. 6
+            stability-guided masking, or 'random' for custom random-masking ablation).
         seed: Global random seed for reproducibility.
         num_workers: Number of DataLoader worker processes.
         use_amp: Enable mixed precision (FP16) on CUDA devices.
@@ -88,6 +90,7 @@ class ExperimentConfig:
     use_instance_loss: bool = True
     use_cluster_loss: bool = True
     use_predecessor: bool = True
+    masking_mode: str = "stability"
     seed: int = 42
     num_workers: int = 2
     use_amp: bool = True
@@ -258,6 +261,8 @@ class IndexedTwoViewDataset(Dataset):
         images: Image array of shape ``(N, 3, 32, 32)`` with dtype ``uint8``.
         labels: Integer label array of shape ``(N,)``.
         augmenter: ``SimCLRAugmenter`` instance.
+        eval_mode: When ``True``, skip random two-view augmentation and return
+            only normalized raw images to accelerate feature extraction.
     """
 
     def __init__(
@@ -265,10 +270,12 @@ class IndexedTwoViewDataset(Dataset):
         images: np.ndarray,
         labels: np.ndarray,
         augmenter: SimCLRAugmenter,
+        eval_mode: bool = False,
     ) -> None:
         self.images = images
         self.labels = labels
         self.augmenter = augmenter
+        self.eval_mode = eval_mode
 
     def __len__(self) -> int:
         return len(self.labels)
@@ -278,6 +285,8 @@ class IndexedTwoViewDataset(Dataset):
     ) -> tuple[int, torch.Tensor, torch.Tensor, torch.Tensor, int]:
         img = torch.from_numpy(self.images[index]).float().div_(255.0)  # (3, 32, 32)
         x_raw = self.augmenter.normalize(img)
+        if self.eval_mode:
+            return index, x_raw, x_raw, x_raw, int(self.labels[index])
         x_o = self.augmenter.augment(img)
         x_t = self.augmenter.augment(img)
         return index, x_raw, x_o, x_t, int(self.labels[index])
@@ -437,15 +446,16 @@ def get_dataloaders(
         images = images[indices]
         labels = labels[indices]
 
-    wrapped_ds = IndexedTwoViewDataset(images, labels, augmenter)
-    num_samples = len(wrapped_ds)
+    train_ds = IndexedTwoViewDataset(images, labels, augmenter, eval_mode=False)
+    eval_ds = IndexedTwoViewDataset(images, labels, augmenter, eval_mode=True)
+    num_samples = len(train_ds)
     pin_memory = torch.cuda.is_available()
 
     generator = torch.Generator()
     generator.manual_seed(config.seed)
 
     train_loader = DataLoader(
-        wrapped_ds,
+        train_ds,
         batch_size=min(config.batch_size, num_samples),
         shuffle=True,
         num_workers=config.num_workers,
@@ -455,7 +465,7 @@ def get_dataloaders(
         generator=generator,
     )
     eval_loader = DataLoader(
-        wrapped_ds,
+        eval_ds,
         batch_size=min(config.batch_size * 2, num_samples),
         shuffle=False,
         num_workers=config.num_workers,

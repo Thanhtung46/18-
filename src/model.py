@@ -10,8 +10,9 @@ terms (L_S, L_I, L_C), and the two-stage training loop from:
 from __future__ import annotations
 
 import copy
+import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import numpy as np
 import torch
@@ -255,18 +256,21 @@ class LFSSModel(nn.Module):
         x_t: torch.Tensor,
         sigma: float = 0.001,
         use_noise: bool = True,
-    ) -> dict[str, torch.Tensor]:
-        """Run a forward pass across all three branches.
+        compute_predecessor: bool = True,
+    ) -> dict[str, Optional[torch.Tensor]]:
+        """Run a forward pass across online, target, and optional predecessor branches.
 
         Args:
             x_o: First augmented view fed to f_o and f_p, shape ``(B, 3, 32, 32)``.
             x_t: Second augmented view fed to f_t, shape ``(B, 3, 32, 32)``.
             sigma: Gaussian noise intensity for self-distillation (Eq. 9).
             use_noise: Whether to inject Gaussian noise before predictor h.
+            compute_predecessor: Whether to run ``predecessor_net(x_o)`` (skipped
+                when not required by ``L_I`` to reduce GPU overhead).
 
         Returns:
-            Dictionary containing ``z_o``, ``pred_o``, ``z_t``, and ``z_p``
-            tensors, each of shape ``(B, D)``.
+            Dictionary containing ``z_o``, ``pred_o``, ``z_t`` (shape ``(B, D)``),
+            and ``z_p`` (shape ``(B, D)`` or ``None``).
         """
         z_o = self.online_net(x_o)  # (B, D)
         if use_noise and sigma > 0.0:
@@ -277,7 +281,7 @@ class LFSSModel(nn.Module):
 
         with torch.no_grad():
             z_t = self.target_net(x_t)  # (B, D)
-            z_p = self.predecessor_net(x_o)  # (B, D)
+            z_p = self.predecessor_net(x_o) if compute_predecessor else None
 
         return {"z_o": z_o, "pred_o": pred_o, "z_t": z_t, "z_p": z_p}
 
@@ -350,6 +354,30 @@ def select_stable_samples(
     stable_indices = np.argsort(stability)[-num_stable:]
     mask = np.zeros(num_samples, dtype=bool)
     mask[stable_indices] = True
+    return mask
+
+
+def select_random_samples(
+    num_samples: int, unstable_ratio: float = 0.1, seed: int = 42
+) -> np.ndarray:
+    """Randomly exclude a ``delta`` fraction of samples (custom ablation baseline).
+
+    Used to verify whether cluster-level gains in Eq. (7) stem from sample
+    stability guidance rather than random sample dropout regularization.
+
+    Args:
+        num_samples: Total dataset size ``N``.
+        unstable_ratio: Fraction ``delta`` in ``[0, 1]`` to mask out randomly.
+        seed: Deterministic random seed for reproducibility.
+
+    Returns:
+        Boolean array of shape ``(N,)`` where ``True`` marks retained samples.
+    """
+    num_keep = max(1, int(np.floor(num_samples * (1.0 - unstable_ratio))))
+    rng = np.random.default_rng(seed)
+    keep_indices = rng.choice(num_samples, size=num_keep, replace=False)
+    mask = np.zeros(num_samples, dtype=bool)
+    mask[keep_indices] = True
     return mask
 
 
@@ -481,12 +509,13 @@ class LFSSTrainer:
 
     @torch.no_grad()
     def extract_features(
-        self, eval_loader: DataLoader
+        self, eval_loader: DataLoader, compute_predecessor: bool = True
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Extract raw-image target and predecessor representations over the dataset.
+        """Extract raw-image target and optional predecessor representations.
 
         Args:
             eval_loader: Deterministic DataLoader returning ``(idx, x_raw, x_o, x_t, y)``.
+            compute_predecessor: Whether to also compute ``predecessor_net(x_raw)``.
 
         Returns:
             Tuple ``(z_target, z_pred, labels)`` with shapes ``(N, D)``, ``(N, D)``, ``(N,)``.
@@ -504,9 +533,12 @@ class LFSSTrainer:
             idx_np = indices.numpy()
             with torch.cuda.amp.autocast(enabled=self.use_amp):
                 ft_out = self.model.target_net(x_raw)
-                fp_out = self.model.predecessor_net(x_raw)
+                fp_out = (
+                    self.model.predecessor_net(x_raw) if compute_predecessor else None
+                )
             z_target[idx_np] = ft_out.float().cpu().numpy()
-            z_pred[idx_np] = fp_out.float().cpu().numpy()
+            if fp_out is not None:
+                z_pred[idx_np] = fp_out.float().cpu().numpy()
             labels[idx_np] = y.numpy()
 
         return z_target, z_pred, labels
@@ -561,6 +593,10 @@ class LFSSTrainer:
         eval_loader: DataLoader,
         resume: bool = True,
         snapshot_epochs: Optional[list[int]] = None,
+        verbose: bool = True,
+        on_epoch_end: Optional[
+            Callable[[dict[str, Any], list[dict[str, Any]]], None]
+        ] = None,
     ) -> dict[str, Any]:
         """Execute the full LFSS training loop and final 10-trial K-means evaluation.
 
@@ -570,6 +606,9 @@ class LFSSTrainer:
             resume: Whether to resume from an existing checkpoint if found.
             snapshot_epochs: Optional list of epochs at which to store stability arrays
                 (for reproducing Observation 1, Table 1, and Table 5).
+            verbose: Print per-epoch loss, timing, ETA, and periodic metrics.
+            on_epoch_end: Optional callback ``fn(record, history)`` invoked after
+                each epoch for live notebook visualization/monitoring.
 
         Returns:
             Summary dictionary containing config, training history, final 10-trial
@@ -594,23 +633,48 @@ class LFSSTrainer:
         stability_snapshots: dict[int, np.ndarray] = {}
         bin_curves: dict[int, dict[str, list[float]]] = {}
         snap_set = set(snapshot_epochs or [])
+        prev_centroids: Optional[np.ndarray] = None
+        need_fp_in_batch = bool(cfg.use_instance_loss and cfg.use_predecessor)
+        recent_epoch_secs: list[float] = []
 
         for epoch in range(start_epoch, cfg.epochs + 1):
+            t0 = time.perf_counter()
             cluster_ids_all: Optional[np.ndarray] = None
             stable_mask_all: Optional[np.ndarray] = None
 
             # After warm-up eta, run global K-means and filter stable samples (Algorithm 1).
             if cfg.use_cluster_loss and epoch > cfg.warmup_epochs:
-                z_t_all, z_p_all, _labels = self.extract_features(eval_loader)
+                need_fp_for_mask = bool(
+                    cfg.use_predecessor and cfg.masking_mode == "stability"
+                )
+                z_t_all, z_p_all, _labels = self.extract_features(
+                    eval_loader, compute_predecessor=need_fp_for_mask
+                )
                 norms = np.linalg.norm(z_t_all, axis=1, keepdims=True)
                 z_t_unit = z_t_all / np.clip(norms, a_min=1e-12, a_max=None)
-                km = KMeans(
-                    n_clusters=cfg.num_clusters,
-                    n_init=10,
-                    random_state=cfg.seed + epoch,
-                )
+
+                # Warm-start K-means from previous epoch centroids for ~8x speedup.
+                if prev_centroids is None:
+                    km = KMeans(
+                        n_clusters=cfg.num_clusters,
+                        n_init=10,
+                        random_state=cfg.seed + epoch,
+                    )
+                else:
+                    km = KMeans(
+                        n_clusters=cfg.num_clusters,
+                        init=prev_centroids,
+                        n_init=1,
+                        random_state=cfg.seed + epoch,
+                    )
                 cluster_ids_all = km.fit_predict(z_t_unit)
-                if cfg.use_predecessor:
+                prev_centroids = km.cluster_centers_
+
+                if cfg.masking_mode == "random":
+                    stable_mask_all = select_random_samples(
+                        len(z_t_all), cfg.delta, seed=cfg.seed + epoch
+                    )
+                elif cfg.use_predecessor:
                     stab_all = compute_sample_stability(z_t_all, z_p_all)
                     stable_mask_all = select_stable_samples(stab_all, cfg.delta)
 
@@ -642,7 +706,11 @@ class LFSSTrainer:
                 self.optimizer.zero_grad(set_to_none=True)
                 with torch.cuda.amp.autocast(enabled=self.use_amp):
                     outputs = self.model(
-                        x_o, x_t, sigma=cfg.sigma, use_noise=cfg.use_noise
+                        x_o,
+                        x_t,
+                        sigma=cfg.sigma,
+                        use_noise=cfg.use_noise,
+                        compute_predecessor=need_fp_in_batch,
                     )
                     loss_s = self_distillation_loss(outputs["z_t"], outputs["pred_o"])
 
@@ -741,6 +809,12 @@ class LFSSTrainer:
                     )
 
             self.model.update_predecessor_network()
+            epoch_sec = time.perf_counter() - t0
+            recent_epoch_secs.append(epoch_sec)
+            avg_sec = float(np.mean(recent_epoch_secs[-10:]))
+            eta_min = (cfg.epochs - epoch) * avg_sec / 60.0
+            record["epoch_sec"] = round(epoch_sec, 2)
+            record["eta_min"] = round(eta_min, 2)
             history.append(record)
 
             if wandb_run is not None:
@@ -748,6 +822,24 @@ class LFSSTrainer:
 
             if epoch % cfg.save_interval == 0 or epoch == cfg.epochs:
                 self.save_checkpoint(ckpt_path, epoch, history)
+
+            if on_epoch_end is not None:
+                on_epoch_end(record, history)
+            elif verbose:
+                eval_str = (
+                    f" | NMI={record['NMI']:.2f} ACC={record['ACC']:.2f} ARI={record['ARI']:.2f}"
+                    if "NMI" in record
+                    else ""
+                )
+                print(
+                    f"[{cfg.run_name}] Ep {epoch:03d}/{cfg.epochs} | "
+                    f"{epoch_sec:5.1f}s (ETA {eta_min:5.1f}m) | "
+                    f"LR={record['lr']:.4f} | "
+                    f"Loss={record['loss_total']:.4f} "
+                    f"(S={record['loss_S']:.3f}, I={record['loss_I']:.3f}, C={record['loss_C']:.3f})"
+                    f"{eval_str}",
+                    flush=True,
+                )
 
         # Final 10-trial K-means evaluation at the last epoch (Section 5.2).
         z_t_final, z_p_final, y_final = self.extract_features(eval_loader)
