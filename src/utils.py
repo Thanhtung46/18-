@@ -293,10 +293,12 @@ class IndexedTwoViewDataset(Dataset):
 
 
 def _download_file(url: str, dest: Path) -> Path:
-    """Download a file via ``urllib`` if it does not already exist locally."""
+    """Download a file atomically via ``urllib`` if it does not already exist."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
-        urllib.request.urlretrieve(url, str(dest))
+        tmp_dest = dest.with_name(dest.name + ".tmp")
+        urllib.request.urlretrieve(url, str(tmp_dest))
+        tmp_dest.replace(dest)
     return dest
 
 
@@ -312,7 +314,7 @@ def _load_cifar10(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
     url = "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz"
     archive = _download_file(url, data_root / "cifar-10-python.tar.gz")
     extract_dir = data_root / "cifar-10-batches-py"
-    if not extract_dir.exists():
+    if not (extract_dir / "data_batch_1").exists():
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(path=data_root)
 
