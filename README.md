@@ -38,19 +38,19 @@
 │   │   ├── 02_ablation_study.py           # marimo: Ablation Study 6 cấu hình (Bảng 4) & độ nhạy siêu tham số delta (Figure 7a)
 │   │   └── 03_new_dataset.py              # marimo: Đánh giá tổng quát hóa LFSS trên bộ dữ liệu mới (SVHN)
 │   └── colab/                             # 13 notebook Colab độc lập (mỗi file chạy 1 cấu hình + Live Monitor)
-│       ├── exp1_01_cifar10_byol.ipynb
-│       ├── exp1_02_cifar10_lfss.ipynb
-│       ├── exp2_01_ablation_byol.ipynb
-│       ├── exp2_02_ablation_only_ls.ipynb
-│       ├── exp2_03_ablation_wo_li.ipynb
-│       ├── exp2_04_ablation_wo_lc.ipynb
-│       ├── exp2_05_ablation_wo_fp.ipynb
-│       ├── exp2_06_ablation_lfss.ipynb
-│       ├── exp2_07_delta_0p3.ipynb
-│       ├── exp2_08_delta_0p5.ipynb
-│       ├── exp2_09_custom_random_mask.ipynb
-│       ├── exp3_01_svhn_byol.ipynb
-│       └── exp3_02_svhn_lfss.ipynb
+│       ├── 01_exp1_cifar10_byol.ipynb
+│       ├── 02_exp1_cifar10_lfss.ipynb
+│       ├── 03_exp2_ablation_byol.ipynb
+│       ├── 04_exp2_ablation_only_ls.ipynb
+│       ├── 05_exp2_ablation_wo_li.ipynb
+│       ├── 06_exp2_ablation_wo_lc.ipynb
+│       ├── 07_exp2_ablation_wo_fp.ipynb
+│       ├── 08_exp2_ablation_lfss.ipynb
+│       ├── 09_exp2_delta_0p3.ipynb
+│       ├── 10_exp2_delta_0p5.ipynb
+│       ├── 11_exp2_custom_random_mask.ipynb
+│       ├── 12_exp3_svhn_byol.ipynb
+│       └── 13_exp3_svhn_lfss.ipynb
 └── data/                                  # Dữ liệu tải tự động bằng Python/SciPy/PyTorch thuần (không commit lên Git)
 ```
 
@@ -62,19 +62,19 @@
 
 | Notebook (`marimo`) | Mục đích thực nghiệm | Notebook Colab độc lập | Tên W&B Run | Link W&B Run | Seed |
 | :--- | :--- | :--- | :--- | :---: | :---: |
-| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Baseline **BYOL** (Bảng 3, 500 ep) | [`exp1_01_cifar10_byol.ipynb`](./notebooks/colab/exp1_01_cifar10_byol.ipynb) | `exp1_cifar10_byol_seed42` | `[Link W&B]` | `42` |
-| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Đề xuất **LFSS** (Bảng 3, Fig 1/4a, 500 ep) | [`exp1_02_cifar10_lfss.ipynb`](./notebooks/colab/exp1_02_cifar10_lfss.ipynb) | `exp1_cifar10_lfss_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `BYOL` (Bảng 4, 250 ep) | [`exp2_01_ablation_byol.ipynb`](./notebooks/colab/exp2_01_ablation_byol.ipynb) | `exp2_ablation_byol_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `Only L_S` (Bảng 4, 250 ep) | [`exp2_02_ablation_only_ls.ipynb`](./notebooks/colab/exp2_02_ablation_only_ls.ipynb) | `exp2_ablation_only_ls_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_I` (Bảng 4, 250 ep) | [`exp2_03_ablation_wo_li.ipynb`](./notebooks/colab/exp2_03_ablation_wo_li.ipynb) | `exp2_ablation_wo_li_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_C` (Bảng 4, 250 ep) | [`exp2_04_ablation_wo_lc.ipynb`](./notebooks/colab/exp2_04_ablation_wo_lc.ipynb) | `exp2_ablation_wo_lc_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o predecessor` (Bảng 4, 250 ep) | [`exp2_05_ablation_wo_fp.ipynb`](./notebooks/colab/exp2_05_ablation_wo_fp.ipynb) | `exp2_ablation_wo_fp_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS` & $\delta=0.1$ (Bảng 4 / Fig 7a) | [`exp2_06_ablation_lfss.ipynb`](./notebooks/colab/exp2_06_ablation_lfss.ipynb) | `exp2_ablation_lfss_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.3$ (Fig 7a) | [`exp2_07_delta_0p3.ipynb`](./notebooks/colab/exp2_07_delta_0p3.ipynb) | `exp2_delta_0p3_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.5$ (Fig 7a) | [`exp2_08_delta_0p5.ipynb`](./notebooks/colab/exp2_08_delta_0p5.ipynb) | `exp2_delta_0p5_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — **Ablation tự thiết kế**: Random Masking ($\delta=0.1$) | [`exp2_09_custom_random_mask.ipynb`](./notebooks/colab/exp2_09_custom_random_mask.ipynb) | `exp2_custom_random_mask_seed42` | `[Link W&B]` | `42` |
-| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Baseline **BYOL** (250 ep) | [`exp3_01_svhn_byol.ipynb`](./notebooks/colab/exp3_01_svhn_byol.ipynb) | `exp3_svhn_byol_seed42` | `[Link W&B]` | `42` |
-| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Đề xuất **LFSS** (250 ep) | [`exp3_02_svhn_lfss.ipynb`](./notebooks/colab/exp3_02_svhn_lfss.ipynb) | `exp3_svhn_lfss_seed42` | `[Link W&B]` | `42` |
+| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Baseline **BYOL** (Bảng 3, 500 ep) | [`01_exp1_cifar10_byol.ipynb`](./notebooks/colab/01_exp1_cifar10_byol.ipynb) | `exp1_cifar10_byol_seed42` | `[Link W&B]` | `42` |
+| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Đề xuất **LFSS** (Bảng 3, Fig 1/4a, 500 ep) | [`02_exp1_cifar10_lfss.ipynb`](./notebooks/colab/02_exp1_cifar10_lfss.ipynb) | `exp1_cifar10_lfss_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `BYOL` (Bảng 4, 250 ep) | [`03_exp2_ablation_byol.ipynb`](./notebooks/colab/03_exp2_ablation_byol.ipynb) | `exp2_ablation_byol_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `Only L_S` (Bảng 4, 250 ep) | [`04_exp2_ablation_only_ls.ipynb`](./notebooks/colab/04_exp2_ablation_only_ls.ipynb) | `exp2_ablation_only_ls_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_I` (Bảng 4, 250 ep) | [`05_exp2_ablation_wo_li.ipynb`](./notebooks/colab/05_exp2_ablation_wo_li.ipynb) | `exp2_ablation_wo_li_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_C` (Bảng 4, 250 ep) | [`06_exp2_ablation_wo_lc.ipynb`](./notebooks/colab/06_exp2_ablation_wo_lc.ipynb) | `exp2_ablation_wo_lc_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o predecessor` (Bảng 4, 250 ep) | [`07_exp2_ablation_wo_fp.ipynb`](./notebooks/colab/07_exp2_ablation_wo_fp.ipynb) | `exp2_ablation_wo_fp_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS` & $\delta=0.1$ (Bảng 4 / Fig 7a) | [`08_exp2_ablation_lfss.ipynb`](./notebooks/colab/08_exp2_ablation_lfss.ipynb) | `exp2_ablation_lfss_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.3$ (Fig 7a) | [`09_exp2_delta_0p3.ipynb`](./notebooks/colab/09_exp2_delta_0p3.ipynb) | `exp2_delta_0p3_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.5$ (Fig 7a) | [`10_exp2_delta_0p5.ipynb`](./notebooks/colab/10_exp2_delta_0p5.ipynb) | `exp2_delta_0p5_seed42` | `[Link W&B]` | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — **Ablation tự thiết kế**: Random Masking ($\delta=0.1$) | [`11_exp2_custom_random_mask.ipynb`](./notebooks/colab/11_exp2_custom_random_mask.ipynb) | `exp2_custom_random_mask_seed42` | `[Link W&B]` | `42` |
+| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Baseline **BYOL** (250 ep) | [`12_exp3_svhn_byol.ipynb`](./notebooks/colab/12_exp3_svhn_byol.ipynb) | `exp3_svhn_byol_seed42` | `[Link W&B]` | `42` |
+| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Đề xuất **LFSS** (250 ep) | [`13_exp3_svhn_lfss.ipynb`](./notebooks/colab/13_exp3_svhn_lfss.ipynb) | `exp3_svhn_lfss_seed42` | `[Link W&B]` | `42` |
 
 - **Kho lưu trữ checkpoint & file `results.json` (Google Drive / Hugging Face):** `[Điền link tải thư mục checkpoints công khai]`
 - **Nguồn & phiên bản dữ liệu (tự động tải trong `src/utils.py`):**
