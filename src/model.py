@@ -678,10 +678,10 @@ class LFSSTrainer:
                     stab_all = compute_sample_stability(z_t_all, z_p_all)
                     stable_mask_all = select_stable_samples(stab_all, cfg.delta)
 
+            # Keep all branches in train mode so target/predecessor BatchNorm uses
+            # live batch statistics (required by BYOL/LFSS to prevent collapse);
+            # stop-gradient is enforced via torch.no_grad() and requires_grad=False.
             self.model.train()
-            # Keep frozen target/predecessor BN stats in eval mode during training.
-            self.model.target_net.eval()
-            self.model.predecessor_net.eval()
 
             ep_total = 0.0
             ep_ls = 0.0
