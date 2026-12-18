@@ -292,14 +292,57 @@ class IndexedTwoViewDataset(Dataset):
         return index, x_raw, x_o, x_t, int(self.labels[index])
 
 
-def _download_file(url: str, dest: Path) -> Path:
-    """Download a file atomically via ``urllib`` if it does not already exist."""
+def _download_file(urls: str | list[str], dest: Path, timeout: int = 30) -> Path:
+    """Download a file atomically with mirror fallback and progress reporting.
+
+    Args:
+        urls: Single URL or ordered list of mirror URLs to attempt.
+        dest: Destination file path on disk.
+        timeout: Socket timeout in seconds per mirror attempt.
+
+    Returns:
+        Path to the downloaded file.
+    """
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists():
-        tmp_dest = dest.with_name(dest.name + ".tmp")
-        urllib.request.urlretrieve(url, str(tmp_dest))
-        tmp_dest.replace(dest)
-    return dest
+    if dest.exists() and dest.stat().st_size > 0:
+        return dest
+
+    url_list = [urls] if isinstance(urls, str) else list(urls)
+    last_err: Optional[Exception] = None
+    tmp_dest = dest.with_name(dest.name + ".tmp")
+
+    for url in url_list:
+        try:
+            print(f"[Download] Fetching {dest.name} from {url} ...", flush=True)
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp, tmp_dest.open("wb") as out:
+                total = int(resp.headers.get("Content-Length", 0))
+                downloaded = 0
+                next_pct = 20
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    downloaded += len(chunk)
+                    if total > 0:
+                        pct = int(100 * downloaded / total)
+                        if pct >= next_pct:
+                            print(
+                                f"  -> {pct}% ({downloaded / 1e6:.1f} / {total / 1e6:.1f} MB)",
+                                flush=True,
+                            )
+                            next_pct += 20
+            tmp_dest.replace(dest)
+            print(f"[Download] Done: {dest.name} ({dest.stat().st_size / 1e6:.1f} MB)", flush=True)
+            return dest
+        except Exception as exc:
+            last_err = exc
+            if tmp_dest.exists():
+                tmp_dest.unlink()
+            print(f"[Download] Mirror failed ({exc}), trying next mirror...", flush=True)
+
+    raise RuntimeError(f"Failed to download {dest.name} from all mirrors: {last_err}")
 
 
 def _load_cifar10(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
@@ -311,10 +354,15 @@ def _load_cifar10(data_root: Path) -> tuple[np.ndarray, np.ndarray]:
     Returns:
         Tuple ``(images, labels)`` with shapes ``(60000, 3, 32, 32)`` and ``(60000,)``.
     """
-    url = "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz"
-    archive = _download_file(url, data_root / "cifar-10-python.tar.gz")
+    urls = [
+        "https://storage.googleapis.com/tensorflow/tf-keras-datasets/cifar-10-python.tar.gz",
+        "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz",
+        "https://data.brainchip.com/dataset-mirror/cifar10/cifar-10-python.tar.gz",
+    ]
+    archive = _download_file(urls, data_root / "cifar-10-python.tar.gz")
     extract_dir = data_root / "cifar-10-batches-py"
     if not (extract_dir / "data_batch_1").exists():
+        print("[Extract] Extracting cifar-10-python.tar.gz ...", flush=True)
         with tarfile.open(archive, "r:gz") as tar:
             tar.extractall(path=data_root)
 
