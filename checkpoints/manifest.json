@@ -1,0 +1,75 @@
+{
+  "description": "Final JSON và NPZ gốc từ các run thực nghiệm của nhóm; SHA256 xác minh tính toàn vẹn. Không bao gồm trọng số model.",
+  "runs": [
+    {
+      "id": "01",
+      "run_name": "exp1_cifar10_byol_seed42",
+      "file": "checkpoints/exp1_cifar10_byol_seed42/results.json",
+      "sha256": "08c752f573ee4f74c4a02782578713416d52b58301f4902a039129f2890b151d"
+    },
+    {
+      "id": "02",
+      "run_name": "exp1_cifar10_lfss_seed42",
+      "file": "checkpoints/exp1_cifar10_lfss_seed42/results.json",
+      "sha256": "e3b652bb6ba26f5f7aacb7926477578f156077056ee4381d93276cc755bad54a"
+    },
+    {
+      "id": "03",
+      "run_name": "exp2_ablation_only_ls_seed42",
+      "file": "checkpoints/exp2_ablation_only_ls_seed42/results.json",
+      "sha256": "cb8ebe4512f800b26d81197f782c43fdf14de309b116d0ffe306e933fc10f31e"
+    },
+    {
+      "id": "04",
+      "run_name": "exp2_ablation_wo_li_seed42",
+      "file": "checkpoints/exp2_ablation_wo_li_seed42/results.json",
+      "sha256": "e6ec28672b87ab209f6ae4d8adb816c43ba7bbff05c8568ac74a95f23a9ad8ad"
+    },
+    {
+      "id": "05",
+      "run_name": "exp2_custom_random_mask_seed42",
+      "file": "checkpoints/exp2_custom_random_mask_seed42/results.json",
+      "sha256": "32ed23c50904efe2425374874d955101804346bfa113bba0b85649a9fd6976b7"
+    },
+    {
+      "id": "06",
+      "run_name": "exp2_ablation_wo_lc_seed42",
+      "file": "checkpoints/exp2_ablation_wo_lc_seed42/results.json",
+      "sha256": "d09ce4717b0b3420ff7ae1371efc0526f1666bad6893e3265ea057ee517d92b1"
+    },
+    {
+      "id": "07",
+      "run_name": "exp2_ablation_wo_fp_seed42",
+      "file": "checkpoints/exp2_ablation_wo_fp_seed42/results.json",
+      "sha256": "0b64df33c97b6f8b0b4099f08e490a74844e7d9032577a72a307c8928d99950f"
+    },
+    {
+      "id": "08",
+      "run_name": "exp2_delta_0p3_seed42",
+      "file": "checkpoints/exp2_delta_0p3_seed42/results.json",
+      "sha256": "13f9834c8d6e16a86e17d2837352933e803f36487195e46ea9d5572eb0774934"
+    },
+    {
+      "id": "09",
+      "run_name": "exp2_delta_0p5_seed42",
+      "file": "checkpoints/exp2_delta_0p5_seed42/results.json",
+      "sha256": "3e36832a625a32dbaeeb410d9d4adef694e73ef4ecf5fceb42a8fb822a1b2093"
+    },
+    {
+      "id": "10",
+      "run_name": "exp3_svhn_byol_seed42",
+      "file": "checkpoints/exp3_svhn_byol_seed42/results.json",
+      "sha256": "3726805f32ca6ad0c195eb6f331d783307a2d1797e9a985fe19cb502752bea2f"
+    },
+    {
+      "id": "11",
+      "run_name": "exp3_svhn_lfss_seed42",
+      "file": "checkpoints/exp3_svhn_lfss_seed42/results.json",
+      "sha256": "40a75af3a9da51751a1fdae1a22064eb1a858d8f2cd66f46727a14126f4892e7"
+    }
+  ],
+  "stability_snapshot": {
+    "file": "checkpoints/exp1_cifar10_lfss_seed42/stability_snapshots.npz",
+    "sha256": "8cdc2173ec74c79918d481fadb9be1116e32a0145d39f2724c93f04571d512a3"
+  }
+}
