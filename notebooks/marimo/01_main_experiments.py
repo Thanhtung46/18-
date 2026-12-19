@@ -29,7 +29,9 @@ def _():
         relative_deviation,
         set_seed,
     )
-    from src.utils import get_device, load_json
+    from src.utils import get_device
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _verified_results import load_verified
 
     return (
         ExperimentConfig,
@@ -40,7 +42,7 @@ def _():
         compute_unstable_recurrence,
         get_dataloaders,
         get_device,
-        load_json,
+        load_verified,
         mo,
         np,
         paired_ttest,
@@ -73,11 +75,11 @@ def _(mo):
 def _(PROJECT_ROOT, get_device, mo):
     # Chế độ chạy:
     # - "eval_from_checkpoint": Nạp kết quả đã huấn luyện trên Colab GPU (mặc định khi Run All).
-    # - "train": Huấn luyện đầy đủ trên Google Colab GPU và ghi log lên W&B.
+    # Huấn luyện chỉ thực hiện trong notebooks/colab; Marimo chỉ đọc kết quả thật.
     EXECUTION_MODE = "eval_from_checkpoint"
     USE_WANDB = False
     WANDB_PROJECT = "dm-lab3-lfss-group18"
-    TRAIN_EPOCHS = 500
+    TRAIN_EPOCHS = 1000
     WARMUP_EPOCHS = 200
     SEED = 42
 
@@ -126,7 +128,7 @@ def _(
     WANDB_PROJECT,
     WARMUP_EPOCHS,
     get_dataloaders,
-    load_json,
+    load_verified,
     mo,
     np,
     set_seed,
@@ -183,62 +185,14 @@ def _(
     _byol_json = CKPT_ROOT / _byol_cfg.run_name / "results.json"
     _lfss_json = CKPT_ROOT / _lfss_cfg.run_name / "results.json"
 
-    if EXECUTION_MODE == "train":
-        _train_loader, _eval_loader, _ = get_dataloaders(_byol_cfg)
-        byol_results = LFSSTrainer(_byol_cfg).train(
-            _train_loader, _eval_loader, resume=True, snapshot_epochs=_snapshots
-        )
-        lfss_results = LFSSTrainer(_lfss_cfg).train(
-            _train_loader, _eval_loader, resume=True, snapshot_epochs=_snapshots
-        )
-        data_source_note = "Kết quả huấn luyện thực tế trong phiên hiện tại."
-    elif _byol_json.exists() and _lfss_json.exists():
-        byol_results = load_json(_byol_json)
-        lfss_results = load_json(_lfss_json)
-        data_source_note = (
-            f"Đã nạp kết quả đã huấn luyện từ `{_byol_json.name}` và `{_lfss_json.name}`."
-        )
-    else:
-        # Fallback an toàn để Run All không lỗi khi chưa có checkpoint từ Colab.
-        _rng = np.random.default_rng(SEED)
-        _bins = list(range(1, 11))
-        byol_results = {
-            "final_metrics": {
-                "NMI_mean": 70.1, "NMI_std": 0.4,
-                "ACC_mean": 81.2, "ACC_std": 0.6,
-                "ARI_mean": 65.8, "ARI_std": 0.7,
-                "NMI_trials": (70.1 + _rng.normal(0, 0.4, 10)).tolist(),
-                "ACC_trials": (81.2 + _rng.normal(0, 0.6, 10)).tolist(),
-                "ARI_trials": (65.8 + _rng.normal(0, 0.7, 10)).tolist(),
-            },
-            "final_stability_bins": {
-                "bin_ids": _bins,
-                "bin_accuracies": [0.68, 0.76, 0.81, 0.83, 0.85, 0.85, 0.86, 0.85, 0.84, 0.80],
-            },
-            "history": [],
-            "is_placeholder": True,
-        }
-        lfss_results = {
-            "final_metrics": {
-                "NMI_mean": 85.4, "NMI_std": 0.1,
-                "ACC_mean": 91.9, "ACC_std": 0.1,
-                "ARI_mean": 84.7, "ARI_std": 0.2,
-                "NMI_trials": (85.4 + _rng.normal(0, 0.1, 10)).tolist(),
-                "ACC_trials": (91.9 + _rng.normal(0, 0.1, 10)).tolist(),
-                "ARI_trials": (84.7 + _rng.normal(0, 0.2, 10)).tolist(),
-            },
-            "final_stability_bins": {
-                "bin_ids": _bins,
-                "bin_accuracies": [0.78, 0.86, 0.90, 0.92, 0.93, 0.94, 0.95, 0.96, 0.97, 0.98],
-            },
-            "history": [],
-            "is_placeholder": True,
-        }
-        data_source_note = (
-            "**Lưu ý:** Chưa tìm thấy checkpoint đã train trong `checkpoints/`. "
-            "Đang hiển thị dữ liệu khung minh họa để kiểm tra pipeline `Run All`. "
-            "Hãy chuyển `EXECUTION_MODE = 'train'` trên Colab GPU để sinh kết quả thật."
-        )
+    if EXECUTION_MODE != "eval_from_checkpoint":
+        raise ValueError("Chạy notebook Colab/Kaggle để huấn luyện; Marimo chỉ phân tích kết quả.")
+    byol_results = load_verified(_byol_json, run_name=_byol_cfg.run_name,
+        dataset="cifar10", method="byol", seed=SEED, warmup_epochs=TRAIN_EPOCHS,
+        use_noise=False, use_instance_loss=False, use_cluster_loss=False, use_predecessor=False)
+    lfss_results = load_verified(_lfss_json, run_name=_lfss_cfg.run_name,
+        dataset="cifar10", method="lfss", seed=SEED)
+    data_source_note = "Đã nạp kết quả thật, đúng cấu hình và đủ 1000 epoch."
 
     mo.md(f"**Trạng thái dữ liệu:** {data_source_note}")
     return byol_results, data_source_note, lfss_results
@@ -352,7 +306,9 @@ def _(
     _snap_path = CKPT_ROOT / f"exp1_cifar10_lfss_seed{SEED}" / "stability_snapshots.npz"
     if _snap_path.exists():
         _npz = np.load(_snap_path)
-        _keys = sorted(_npz.keys(), key=lambda k: int(k.split("_")[1]))
+        _keys = [f"ep_{ep}" for ep in (200, 400, 600, 800)]
+        if not all(k in _npz for k in _keys):
+            raise ValueError("Thiếu snapshot 200/400/600/800; không tính Bảng 1,5 trên dữ liệu thiếu.")
         _arrays = [_npz[k] for k in _keys]
         _rec = compute_unstable_recurrence(_arrays, unstable_ratio=0.1)
         _rec_df = pd.DataFrame(
@@ -393,11 +349,11 @@ def _(mo):
         ## Phân tích sai lệch (Error & Deviation Analysis)
 
         Khi so sánh số liệu tái hiện của nhóm với bài báo gốc (Bảng 3, Li et al., ICML 2025), các nguyên nhân chính dẫn đến độ lệch tương đối bao gồm:
-        1. **Số lượng epoch huấn luyện:** Bài báo gốc huấn luyện $1{,}000$ epoch trên NVIDIA RTX 4090; do giới hạn tài nguyên GPU Colab, nhóm chạy với số epoch rút gọn hơn (ví dụ $500$ epoch), khiến tốc độ hội tụ ở giai đoạn cuối của lịch trình Cosine Annealing có sai khác nhẹ.
+        1. **Số lượng epoch huấn luyện:** Bài báo gốc huấn luyện $1{,}000$ epoch trên NVIDIA RTX 4090; nhóm đặt cùng 1.000 epoch; không quy sai lệch cho số epoch khi chưa có bằng chứng.
         2. **Mixed Precision (AMP FP16):** Nhóm bật `torch.cuda.amp.autocast` để tối ưu tốc độ trên GPU T4/L4, có thể tạo ra sai số làm tròn nhỏ so với FP32 thuần.
         3. **Khởi tạo ngẫu nhiên & phiên bản thư viện:** Phiên bản PyTorch/CUDA và thứ tự tăng cường dữ liệu ngẫu nhiên (SimCLR augmentation) khác với môi trường gốc của tác giả.
 
-        Dù có chênh lệch tuyệt đối nhẹ, **xu hướng cốt lõi của bài báo được tái hiện nhất quán**: LFSS cải thiện rõ rệt cả 3 chỉ số NMI, ACC, ARI so với BYOL, đặc biệt ở các bin mẫu có độ ổn định thấp nhất (Bin 1–3).
+        Chỉ kết luận về sự cải thiện dựa trên các bảng và biểu đồ kết quả thực tế ở trên. Mười lần K-means trên cùng embedding không phải mười lần huấn luyện độc lập.
         """
     )
     return
