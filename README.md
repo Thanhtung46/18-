@@ -3,8 +3,8 @@
 **Môn học:** Khai thác dữ liệu và ứng dụng (Data Mining and Applications)  
 **Đơn vị:** Bộ môn Khoa học Máy tính, Trường ĐH Khoa học Tự nhiên — ĐHQG TP.HCM  
 **Bài báo lựa chọn:** *Learning from Sample Stability for Deep Clustering (LFSS)* — Zhixin Li, Yuheng Jia, Hui Liu, Junhui Hou (**ICML 2025**, PMLR 267)  
-**Báo cáo chi tiết:** [`Report.pdf`](./Report.pdf)  
-**Project W&B công khai:** `https://wandb.ai/<wandb-username>/dm-lab3-lfss-group18` *(cập nhật link công khai sau khi chạy Colab)*
+**Báo cáo chi tiết:** [`Report.pdf`](./docs/Report.pdf)  
+**Project W&B/Forge:** [dm-lab3-lfss-group18](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table) (quyền truy cập phụ thuộc cài đặt của nhóm).
 
 ---
 
@@ -22,7 +22,9 @@
 ```text
 18/
 ├── README.md                              # Chỉ mục dự án, phân công, hướng dẫn chạy & bảng ánh xạ
-├── Report.pdf                             # Báo cáo hoàn chỉnh (Phần A + Phần B, LaTeX Times New Roman)
+├── docs/
+│   └── Report.pdf                         # Báo cáo IEEE hoàn chỉnh, 10 trang
+├── checkpoints/                           # 11 JSON kết quả cuối, NPZ stability và manifest; không chứa model weights
 ├── requirements.txt                       # Danh sách thư viện và phiên bản cố định
 ├── .gitignore                             # Quy tắc loại trừ cache, checkpoint nặng, log tạm
 ├── paper/
@@ -36,7 +38,8 @@
 │   ├── marimo/
 │   │   ├── 01_main_experiments.py         # marimo: Quan sát 1–2, so sánh chính BYOL vs LFSS (CIFAR-10), Figure 4a, Bảng 5
 │   │   ├── 02_ablation_study.py           # marimo: Ablation Study 6 cấu hình (Bảng 4) & độ nhạy siêu tham số delta (Figure 7a)
-│   │   └── 03_new_dataset.py              # marimo: Đánh giá tổng quát hóa LFSS trên bộ dữ liệu mới (SVHN)
+│   │   ├── 03_new_dataset.py              # marimo: Đánh giá tổng quát hóa LFSS trên bộ dữ liệu mới (SVHN)
+│   │   └── _verified_results.py          # Kiểm tra kết quả đầu vào
 │   └── colab/                             # 11 notebook độc lập 1,000 epoch (tương thích cả Colab & Kaggle + Live Monitor)
 │       ├── 01_exp1_cifar10_byol.ipynb
 │       ├── 02_exp1_cifar10_lfss.ipynb
@@ -49,32 +52,32 @@
 │       ├── 09_exp2_delta_0p5.ipynb
 │       ├── 10_exp3_svhn_byol.ipynb
 │       └── 11_exp3_svhn_lfss.ipynb
-└── data/                                  # Dữ liệu tải tự động bằng Python/SciPy/PyTorch thuần (không commit lên Git)
+└── data/                                  # Tạo tự động khi huấn luyện; không nằm trong ZIP
 ```
 
 ---
 
 ## 3. Bảng ánh xạ Notebook — Colab / Molab — Weights & Biases (W&B)
 
-> **Lưu ý về Molab:** Tại thời điểm thực hiện, nhóm chưa đăng ký được tài khoản cloud **Molab** (`molab.marimo.io`), do đó toàn bộ quá trình huấn luyện GPU được thực thi trên **Google Colab**, log công khai trên **Weights & Biases**, và toàn bộ notebook nộp bài trong `notebooks/` được đóng gói đúng chuẩn **`marimo` (`.py`)** chạy sạch **Run All**.
+> **Lưu ý về Molab:** Tại thời điểm thực hiện, nhóm chưa đăng ký được tài khoản cloud **Molab** (`molab.marimo.io`), do đó quá trình huấn luyện GPU được thực thi trên **Google Colab/Kaggle**, theo dõi trên **W&B/Forge**. Ba notebook Marimo phân tích artifact final; xem hướng dẫn Run All ở Mục 4.2.
 
-| Notebook (`marimo`) | Mục đích thực nghiệm (1,000 epoch) | Notebook Colab/Kaggle độc lập | Tên W&B Run | Link W&B Run | Seed |
+| Notebook (`marimo`) | Mục đích thực nghiệm (1,000 epoch) | Notebook Colab/Kaggle độc lập | Tên W&B Run | Epoch hoàn tất | Seed |
 | :--- | :--- | :--- | :--- | :---: | :---: |
-| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Baseline **BYOL** *(Bảng 3 + Bảng 4)* | [`01_exp1_cifar10_byol.ipynb`](./notebooks/colab/01_exp1_cifar10_byol.ipynb) | `exp1_cifar10_byol_seed42` | `[Link W&B]` | `42` |
-| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — **LFSS** $\delta=0.1$ *(Bảng 3, 4, Fig 1/4a/7a)* | [`02_exp1_cifar10_lfss.ipynb`](./notebooks/colab/02_exp1_cifar10_lfss.ipynb) | `exp1_cifar10_lfss_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `Only L_S` *(Bảng 4)* | [`03_exp2_ablation_only_ls.ipynb`](./notebooks/colab/03_exp2_ablation_only_ls.ipynb) | `exp2_ablation_only_ls_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_I` *(Bảng 4)* | [`04_exp2_ablation_wo_li.ipynb`](./notebooks/colab/04_exp2_ablation_wo_li.ipynb) | `exp2_ablation_wo_li_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — **Ablation tự thiết kế**: Random Masking ($\delta=0.1$) | [`05_exp2_custom_random_mask.ipynb`](./notebooks/colab/05_exp2_custom_random_mask.ipynb) | `exp2_custom_random_mask_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_C` *(Bảng 4)* | [`06_exp2_ablation_wo_lc.ipynb`](./notebooks/colab/06_exp2_ablation_wo_lc.ipynb) | `exp2_ablation_wo_lc_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o predecessor` *(Bảng 4)* | [`07_exp2_ablation_wo_fp.ipynb`](./notebooks/colab/07_exp2_ablation_wo_fp.ipynb) | `exp2_ablation_wo_fp_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.3$ *(Fig 7a)* | [`08_exp2_delta_0p3.ipynb`](./notebooks/colab/08_exp2_delta_0p3.ipynb) | `exp2_delta_0p3_seed42` | `[Link W&B]` | `42` |
-| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.5$ *(Fig 7a)* | [`09_exp2_delta_0p5.ipynb`](./notebooks/colab/09_exp2_delta_0p5.ipynb) | `exp2_delta_0p5_seed42` | `[Link W&B]` | `42` |
-| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Baseline **BYOL** | [`10_exp3_svhn_byol.ipynb`](./notebooks/colab/10_exp3_svhn_byol.ipynb) | `exp3_svhn_byol_seed42` | `[Link W&B]` | `42` |
-| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Đề xuất **LFSS** | [`11_exp3_svhn_lfss.ipynb`](./notebooks/colab/11_exp3_svhn_lfss.ipynb) | `exp3_svhn_lfss_seed42` | `[Link W&B]` | `42` |
+| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — Baseline **BYOL** *(Bảng 3 + Bảng 4)* | [`01_exp1_cifar10_byol.ipynb`](./notebooks/colab/01_exp1_cifar10_byol.ipynb) | `exp1_cifar10_byol_seed42` | 1000/1000 | `42` |
+| [`01_main_experiments.py`](./notebooks/marimo/01_main_experiments.py) | CIFAR-10 — **LFSS** $\delta=0.1$ *(Bảng 3, 4, Fig 1/4a/7a)* | [`02_exp1_cifar10_lfss.ipynb`](./notebooks/colab/02_exp1_cifar10_lfss.ipynb) | `exp1_cifar10_lfss_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `Only L_S` *(Bảng 4)* | [`03_exp2_ablation_only_ls.ipynb`](./notebooks/colab/03_exp2_ablation_only_ls.ipynb) | `exp2_ablation_only_ls_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_I` *(Bảng 4)* | [`04_exp2_ablation_wo_li.ipynb`](./notebooks/colab/04_exp2_ablation_wo_li.ipynb) | `exp2_ablation_wo_li_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — **Ablation tự thiết kế**: Random Masking ($\delta=0.1$) | [`05_exp2_custom_random_mask.ipynb`](./notebooks/colab/05_exp2_custom_random_mask.ipynb) | `exp2_custom_random_mask_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o L_C` *(Bảng 4)* | [`06_exp2_ablation_wo_lc.ipynb`](./notebooks/colab/06_exp2_ablation_wo_lc.ipynb) | `exp2_ablation_wo_lc_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Ablation `LFSS w/o predecessor` *(Bảng 4)* | [`07_exp2_ablation_wo_fp.ipynb`](./notebooks/colab/07_exp2_ablation_wo_fp.ipynb) | `exp2_ablation_wo_fp_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.3$ *(Fig 7a)* | [`08_exp2_delta_0p3.ipynb`](./notebooks/colab/08_exp2_delta_0p3.ipynb) | `exp2_delta_0p3_seed42` | 1000/1000 | `42` |
+| [`02_ablation_study.py`](./notebooks/marimo/02_ablation_study.py) | CIFAR-10 — Siêu tham số $\delta=0.5$ *(Fig 7a)* | [`09_exp2_delta_0p5.ipynb`](./notebooks/colab/09_exp2_delta_0p5.ipynb) | `exp2_delta_0p5_seed42` | 1000/1000 | `42` |
+| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Baseline **BYOL** | [`10_exp3_svhn_byol.ipynb`](./notebooks/colab/10_exp3_svhn_byol.ipynb) | `exp3_svhn_byol_seed42` | 1000/1000 | `42` |
+| [`03_new_dataset.py`](./notebooks/marimo/03_new_dataset.py) | Tập mới **SVHN** — Đề xuất **LFSS** | [`11_exp3_svhn_lfss.ipynb`](./notebooks/colab/11_exp3_svhn_lfss.ipynb) | `exp3_svhn_lfss_seed42` | 1000/1000 | `42` |
 
-- **Hướng dẫn chi tiết chạy trên Google Colab, Kaggle UI & Kaggle CLI:** xem [`setup.md`](./setup.md).
+- **Hướng dẫn:** xem Mục 4 và các notebook độc lập trong `notebooks/colab/`.
 
-- **Kho lưu trữ checkpoint & file `results.json` (Google Drive / Hugging Face):** `[Điền link tải thư mục checkpoints công khai]`
+- **Artifact thực nghiệm:** 11 thư mục run trong [`checkpoints/`](./checkpoints/), mỗi thư mục có `results.json` với đủ 1000 epoch và 10 trial K-means. Run LFSS CIFAR-10 có thêm `stability_snapshots.npz`. [Manifest](./checkpoints/manifest.json) ghi SHA-256 của từng file. Trọng số `latest.pt` không nằm trong gói nộp; nếu cần resume hãy lấy đúng checkpoint từ kho lưu trữ riêng của nhóm.
 - **Nguồn & phiên bản dữ liệu (tự động tải trong `src/utils.py`):**
   - **CIFAR-10** (train + test = 60,000 ảnh $32\times 32\times 3$, 10 lớp): `cifar-10-python.tar.gz` — [University of Toronto](https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz).
   - **SVHN** (tập test = 26,032 ảnh $32\times 32\times 3$, 10 lớp chữ số): `test_32x32.mat` — [Stanford UFLDL](http://ufldl.stanford.edu/housenumbers/test_32x32.mat).
@@ -94,9 +97,7 @@
   ```
 
 ### 4.2. Chạy và kiểm tra các Notebook `marimo` (`Run All`)
-Mỗi notebook có hai chế độ trong biến `EXECUTION_MODE`:
-- `"eval_from_checkpoint"` *(mặc định)*: Nạp kết quả `results.json` / `stability_snapshots.npz` từ `checkpoints/` (nếu có) để chạy sạch **Run All** trong vài giây, tự tính lại độ lệch tương đối, kiểm định $t$-test và vẽ toàn bộ biểu đồ.
-- `"train"`: Chạy huấn luyện đầy đủ từ đầu (khuyến nghị chạy trên Google Colab GPU).
+Ba notebook Marimo dùng `EXECUTION_MODE = "eval_from_checkpoint"` để đọc kết quả thật từ `checkpoints/`, vẽ biểu đồ và tính sai lệch. Không chuyển sang train trong Marimo: các notebook Colab/Kaggle độc lập mới dùng để huấn luyện. Không cần GPU hoặc tải lại dataset để phân tích kết quả. Giá trị SD thể hiện 10 lần khởi tạo K-means trên cùng embedding, không phải 10 seed huấn luyện.
 
 Mở giao diện tương tác `marimo`:
 ```bash
@@ -105,9 +106,9 @@ marimo edit notebooks/marimo/01_main_experiments.py
 
 Hoặc kiểm tra **Run All** toàn bộ 3 notebook:
 ```bash
-marimo export html notebooks/marimo/01_main_experiments.py -o /tmp/01_main_experiments.html
-marimo export html notebooks/marimo/02_ablation_study.py -o /tmp/02_ablation_study.html
-marimo export html notebooks/marimo/03_new_dataset.py -o /tmp/03_new_dataset.html
+marimo export html notebooks/marimo/01_main_experiments.py -o 01_main_experiments.html
+marimo export html notebooks/marimo/02_ablation_study.py -o 02_ablation_study.html
+marimo export html notebooks/marimo/03_new_dataset.py -o 03_new_dataset.html
 ```
 
 ### 4.3. Huấn luyện trên Google Colab GPU & Theo dõi W&B
@@ -118,7 +119,7 @@ marimo export html notebooks/marimo/03_new_dataset.py -o /tmp/03_new_dataset.htm
    %cd /content/18
    !pip install -q marimo wandb
    ```
-3. Đăng nhập W&B bằng Colab Secret `WANDB_API_KEY` (hoặc `wandb.login()`), sau đó gọi `LFSSTrainer(cfg).train(..., resume=True)` với `output_dir` trỏ vào Google Drive để tự động lưu checkpoint mỗi 50 epoch.
+3. Mở notebook tương ứng ID 01–11 trong `notebooks/colab/` (Colab hoặc Kaggle GPU). Đăng nhập W&B bằng Colab Secret `WANDB_API_KEY` (hoặc `wandb.login()`), sau đó gọi `LFSSTrainer(cfg).train(..., resume=True)` với `output_dir` trỏ vào Google Drive để tự động lưu checkpoint mỗi 50 epoch.
 
 ---
 
