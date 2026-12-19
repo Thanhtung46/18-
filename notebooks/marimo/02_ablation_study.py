@@ -26,7 +26,8 @@ def _():
         relative_deviation,
         set_seed,
     )
-    from src.utils import load_json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _verified_results import load_verified
 
     return (
         ExperimentConfig,
@@ -35,7 +36,7 @@ def _():
         Path,
         TSNE,
         get_dataloaders,
-        load_json,
+        load_verified,
         mo,
         np,
         pd,
@@ -119,7 +120,7 @@ def _(
     WANDB_PROJECT,
     WARMUP_EPOCHS,
     get_dataloaders,
-    load_json,
+    load_verified,
     mo,
     pd,
     relative_deviation,
@@ -137,59 +138,18 @@ def _(
     ]
 
     ablation_results: dict[str, dict] = {}
-    _using_placeholder = False
-
-    if EXECUTION_MODE == "train":
-        _base_cfg = ExperimentConfig(
-            dataset="cifar10",
-            data_dir=str(DATA_ROOT),
-            output_dir=str(CKPT_ROOT),
-            seed=SEED,
-        )
-        _train_loader, _eval_loader, _ = get_dataloaders(_base_cfg)
-        for _label, _tag, _noise, _li, _lc, _fp in _variants:
-            _cfg = ExperimentConfig(
-                dataset="cifar10",
-                method=_tag,
-                num_clusters=10,
-                epochs=ABLATION_EPOCHS,
-                warmup_epochs=WARMUP_EPOCHS,
-                use_noise=_noise,
-                use_instance_loss=_li,
-                use_cluster_loss=_lc,
-                use_predecessor=_fp,
-                seed=SEED,
-                data_dir=str(DATA_ROOT),
-                output_dir=str(CKPT_ROOT),
-                use_wandb=USE_WANDB,
-                wandb_project=WANDB_PROJECT,
-                wandb_group="exp2_ablation",
-                run_name=f"exp2_ablation_{_tag}_seed{SEED}",
-            )
-            ablation_results[_label] = LFSSTrainer(_cfg).train(
-                _train_loader, _eval_loader, resume=True
-            )
-    else:
-        for _label, _tag, *_ in _variants:
-            _res_file = CKPT_ROOT / f"exp2_ablation_{_tag}_seed{SEED}" / "results.json"
-            _shared_file = CKPT_ROOT / f"exp1_cifar10_{_tag}_seed{SEED}" / "results.json"
-            if _res_file.exists():
-                ablation_results[_label] = load_json(_res_file)
-            elif _shared_file.exists():
-                ablation_results[_label] = load_json(_shared_file)
-            else:
-                _using_placeholder = True
-                _ref = PAPER_TABLE4[_label]
-                ablation_results[_label] = {
-                    "final_metrics": {
-                        "NMI_mean": round(_ref["NMI"] - 2.0, 2),
-                        "NMI_std": 0.2,
-                        "ACC_mean": round(_ref["ACC"] - 1.8, 2),
-                        "ACC_std": 0.2,
-                        "ARI_mean": round(_ref["ARI"] - 2.1, 2),
-                        "ARI_std": 0.3,
-                    }
-                }
+    if EXECUTION_MODE != "eval_from_checkpoint":
+        raise ValueError("Chạy notebook Colab/Kaggle để huấn luyện; Marimo chỉ đọc kết quả.")
+    for _label, _tag, _noise, _li, _lc, _fp in _variants:
+        # BYOL và LFSS dùng chung Exp1, tuyệt đối không nhầm alias với run riêng.
+        _name = (f"exp1_cifar10_{_tag}_seed{SEED}" if _tag in ("byol", "lfss")
+                 else f"exp2_ablation_{_tag}_seed{SEED}")
+        _path = CKPT_ROOT / _name / "results.json"
+        ablation_results[_label] = load_verified(_path,
+            run_name=_name, dataset="cifar10", method=_tag, seed=SEED,
+            warmup_epochs=ABLATION_EPOCHS if not _lc else WARMUP_EPOCHS,
+            use_noise=_noise, use_instance_loss=_li, use_cluster_loss=_lc,
+            use_predecessor=_fp)
 
     _table_rows = []
     for _label, _res in ablation_results.items():
@@ -211,12 +171,7 @@ def _(
         )
     ablation_df = pd.DataFrame(_table_rows)
 
-    _note = (
-        "*Lưu ý: Đang hiển thị số liệu minh họa do chưa có checkpoint trong `checkpoints/`. "
-        "Chạy `EXECUTION_MODE = 'train'` trên Colab GPU để tạo kết quả thật.*"
-        if _using_placeholder
-        else "*Đã nạp đầy đủ kết quả Ablation Study từ checkpoint.*"
-    )
+    _note = "*Đã nạp đầy đủ kết quả Ablation Study thật, đúng cấu hình.*"
 
     mo.vstack(
         [
@@ -272,7 +227,7 @@ def _(
     WANDB_PROJECT,
     WARMUP_EPOCHS,
     get_dataloaders,
-    load_json,
+    load_verified,
     mo,
     plt,
 ):
@@ -281,52 +236,17 @@ def _(
     _delta_nmi: list[float] = []
     _delta_ari: list[float] = []
 
-    if EXECUTION_MODE == "train":
-        _base = ExperimentConfig(dataset="cifar10", data_dir=str(DATA_ROOT), seed=SEED)
-        _tr, _ev, _ = get_dataloaders(_base)
-        for _d in _deltas:
-            _cfg = ExperimentConfig(
-                dataset="cifar10",
-                method=f"lfss_delta_{_d}",
-                epochs=ABLATION_EPOCHS,
-                warmup_epochs=WARMUP_EPOCHS,
-                delta=_d,
-                seed=SEED,
-                data_dir=str(DATA_ROOT),
-                output_dir=str(CKPT_ROOT),
-                use_wandb=USE_WANDB,
-                wandb_project=WANDB_PROJECT,
-                wandb_group="exp2_hyperparam",
-                run_name=f"exp2_delta_{str(_d).replace('.', 'p')}_seed{SEED}",
-            )
-            _r = LFSSTrainer(_cfg).train(_tr, _ev, resume=True)["final_metrics"]
-            _delta_acc.append(_r["ACC_mean"])
-            _delta_nmi.append(_r["NMI_mean"])
-            _delta_ari.append(_r["ARI_mean"])
-    else:
-        _fallback = {
-            0.1: (91.9, 85.4, 84.7),
-            0.3: (90.5, 83.9, 82.8),
-            0.5: (89.1, 82.1, 80.5),
-        }
-        for _d in _deltas:
-            _fp = CKPT_ROOT / f"exp2_delta_{str(_d).replace('.', 'p')}_seed{SEED}" / "results.json"
-            _shared_d01 = CKPT_ROOT / f"exp1_cifar10_lfss_seed{SEED}" / "results.json"
-            if _fp.exists():
-                _r = load_json(_fp)["final_metrics"]
-                _delta_acc.append(_r["ACC_mean"])
-                _delta_nmi.append(_r["NMI_mean"])
-                _delta_ari.append(_r["ARI_mean"])
-            elif _d == 0.1 and _shared_d01.exists():
-                _r = load_json(_shared_d01)["final_metrics"]
-                _delta_acc.append(_r["ACC_mean"])
-                _delta_nmi.append(_r["NMI_mean"])
-                _delta_ari.append(_r["ARI_mean"])
-            else:
-                _a, _n, _r_val = _fallback[_d]
-                _delta_acc.append(_a)
-                _delta_nmi.append(_n)
-                _delta_ari.append(_r_val)
+    if EXECUTION_MODE != "eval_from_checkpoint":
+        raise ValueError("Chạy notebook Colab/Kaggle để huấn luyện; Marimo chỉ đọc kết quả.")
+    for _d in _deltas:
+        _name = (f"exp1_cifar10_lfss_seed{SEED}" if _d == 0.1
+                 else f"exp2_delta_{str(_d).replace('.', 'p')}_seed{SEED}")
+        _method = "lfss" if _d == 0.1 else f"lfss_delta_{_d}"
+        _r = load_verified(CKPT_ROOT / _name / "results.json", run_name=_name,
+                           dataset="cifar10", method=_method, seed=SEED, delta=_d)["final_metrics"]
+        _delta_acc.append(_r["ACC_mean"])
+        _delta_nmi.append(_r["NMI_mean"])
+        _delta_ari.append(_r["ARI_mean"])
 
     _fig, _ax = plt.subplots(figsize=(6.8, 4.0))
     _ax.plot(_deltas, _delta_acc, marker="o", label="ACC", color="#2563eb")
@@ -345,9 +265,8 @@ def _(
             mo.md("## Phân tích độ nhạy siêu tham số $\\delta$"),
             _fig,
             mo.md(
-                "**Nhận xét:** Khi $\\delta$ tăng vượt quá $0.1$, nhiều mẫu có biểu diễn tốt bị loại khỏi "
-                "tập tính tâm cụm $C_i \\cap S$, khiến tâm cụm kém đại diện và cả 3 chỉ số NMI, ACC, ARI "
-                "đều giảm dần — hoàn toàn nhất quán với Phụ lục E của bài báo."
+                "Đánh giá ảnh hưởng của δ từ các giá trị đo được; không mặc định chỉ số giảm khi δ tăng. "
+                "Một seed huấn luyện chưa đủ để kết luận xu hướng tổng quát."
             ),
         ]
     )
@@ -368,59 +287,21 @@ def _(
     WARMUP_EPOCHS,
     ablation_results,
     get_dataloaders,
-    load_json,
+    load_verified,
     mo,
     np,
     pd,
     plt,
 ):
     _run_name = f"exp2_custom_random_mask_seed{SEED}"
-    _custom_placeholder = False
-
-    if EXECUTION_MODE == "train":
-        _base = ExperimentConfig(dataset="cifar10", data_dir=str(DATA_ROOT), seed=SEED)
-        _tr, _ev, _ = get_dataloaders(_base)
-        _cfg = ExperimentConfig(
-            dataset="cifar10",
-            method="lfss_random_mask",
-            num_clusters=10,
-            epochs=ABLATION_EPOCHS,
-            warmup_epochs=WARMUP_EPOCHS,
-            delta=0.1,
-            use_noise=True,
-            use_instance_loss=True,
-            use_cluster_loss=True,
-            use_predecessor=True,
-            masking_mode="random",
-            seed=SEED,
-            data_dir=str(DATA_ROOT),
-            output_dir=str(CKPT_ROOT),
-            use_wandb=USE_WANDB,
-            wandb_project=WANDB_PROJECT,
-            wandb_group="exp2_custom_ablation",
-            run_name=_run_name,
-        )
-        _rand_res = LFSSTrainer(_cfg).train(_tr, _ev, resume=True)
-    else:
-        _fp = CKPT_ROOT / _run_name / "results.json"
-        if _fp.exists():
-            _rand_res = load_json(_fp)
-        else:
-            _custom_placeholder = True
-            _lfss_m = ablation_results["LFSS"]["final_metrics"]
-            _rand_res = {
-                "final_metrics": {
-                    "NMI_mean": round(_lfss_m["NMI_mean"] - 2.3, 2),
-                    "NMI_std": 0.25,
-                    "ACC_mean": round(_lfss_m["ACC_mean"] - 2.1, 2),
-                    "ACC_std": 0.25,
-                    "ARI_mean": round(_lfss_m["ARI_mean"] - 2.6, 2),
-                    "ARI_std": 0.30,
-                }
-            }
+    if EXECUTION_MODE != "eval_from_checkpoint":
+        raise ValueError("Chạy notebook Colab/Kaggle để huấn luyện; Marimo chỉ đọc kết quả.")
+    _rand_res = load_verified(CKPT_ROOT / _run_name / "results.json",
+        run_name=_run_name, dataset="cifar10", method="lfss_random_mask",
+        seed=SEED, masking_mode="random")
 
     _cmp = [
-        ("LFSS w/o predecessor (δ=0)", ablation_results["LFSS w/o predecessor"]["final_metrics"]),
+        ("LFSS w/o predecessor (không lọc)", ablation_results["LFSS w/o predecessor"]["final_metrics"]),
         ("LFSS + Random Masking (δ=0.1) [Tự thiết kế]", _rand_res["final_metrics"]),
         ("LFSS + Stability Masking (δ=0.1) [Gốc]", ablation_results["LFSS"]["final_metrics"]),
     ]
@@ -451,11 +332,7 @@ def _(
     _ax.legend()
     _fig.tight_layout()
 
-    _status = (
-        "*Lưu ý: Đang dùng số liệu minh họa do chưa có checkpoint `exp2_custom_random_mask_seed42`.*"
-        if _custom_placeholder
-        else "*Đã nạp kết quả thật từ checkpoint `exp2_custom_random_mask_seed42`.*"
-    )
+    _status = "*Đã nạp kết quả thật, đúng run random masking.*"
 
     mo.vstack(
         [
@@ -464,7 +341,7 @@ def _(
                 "**Giả thuyết kiểm chứng:** Nếu hiệu năng tăng thêm của LFSS chỉ đến từ hiệu ứng điều chuẩn "
                 "(ngẫu nhiên loại bớt 10% mẫu khi ước lượng tâm cụm), thì **Random Masking** ($\\delta=0.1$) "
                 "phải đạt kết quả tương đương **Stability Masking**. Ngược lại, nếu Stability Masking vượt trội "
-                "rõ rệt so với Random Masking, điều đó chứng minh trực tiếp vai trò định hướng của tín hiệu "
+                "rõ rệt so với Random Masking, điều đó cung cấp bằng chứng thực nghiệm về vai trò định hướng của tín hiệu "
                 "độ ổn định mẫu từ mạng tiền nhiệm $f_p$."
             ),
             mo.md(_status),
