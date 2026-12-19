@@ -25,7 +25,8 @@ def _():
         paired_ttest,
         set_seed,
     )
-    from src.utils import load_json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from _verified_results import load_verified
 
     return (
         ExperimentConfig,
@@ -33,7 +34,7 @@ def _():
         PROJECT_ROOT,
         Path,
         get_dataloaders,
-        load_json,
+        load_verified,
         mo,
         np,
         paired_ttest,
@@ -64,8 +65,8 @@ def _(PROJECT_ROOT, mo):
     DATASET_NAME = "svhn"  # Có thể đổi sang "fashion_mnist" nếu cần so sánh thêm
     USE_WANDB = False
     WANDB_PROJECT = "dm-lab3-lfss-group18"
-    NEW_DS_EPOCHS = 250
-    WARMUP_EPOCHS = 100
+    NEW_DS_EPOCHS = 1000
+    WARMUP_EPOCHS = 200
     SEED = 42
 
     CKPT_ROOT = PROJECT_ROOT / "checkpoints"
@@ -102,7 +103,7 @@ def _(
     WANDB_PROJECT,
     WARMUP_EPOCHS,
     get_dataloaders,
-    load_json,
+    load_verified,
     mo,
     np,
     set_seed,
@@ -153,50 +154,14 @@ def _(
     _byol_file = CKPT_ROOT / _byol_cfg.run_name / "results.json"
     _lfss_file = CKPT_ROOT / _lfss_cfg.run_name / "results.json"
 
-    if EXECUTION_MODE == "train":
-        _tr, _ev, _ = get_dataloaders(_byol_cfg)
-        new_byol_res = LFSSTrainer(_byol_cfg).train(_tr, _ev, resume=True)
-        new_lfss_res = LFSSTrainer(_lfss_cfg).train(_tr, _ev, resume=True)
-        new_ds_note = f"Kết quả huấn luyện thực tế trên `{DATASET_NAME.upper()}`."
-    elif _byol_file.exists() and _lfss_file.exists():
-        new_byol_res = load_json(_byol_file)
-        new_lfss_res = load_json(_lfss_file)
-        new_ds_note = f"Đã nạp kết quả đã huấn luyện trên `{DATASET_NAME.upper()}`."
-    else:
-        _rng = np.random.default_rng(SEED + 100)
-        _bins = list(range(1, 11))
-        new_byol_res = {
-            "final_metrics": {
-                "NMI_mean": 41.5, "NMI_std": 0.8,
-                "ACC_mean": 48.2, "ACC_std": 1.1,
-                "ARI_mean": 31.4, "ARI_std": 0.9,
-                "NMI_trials": (41.5 + _rng.normal(0, 0.8, 10)).tolist(),
-                "ACC_trials": (48.2 + _rng.normal(0, 1.1, 10)).tolist(),
-                "ARI_trials": (31.4 + _rng.normal(0, 0.9, 10)).tolist(),
-            },
-            "final_stability_bins": {
-                "bin_ids": _bins,
-                "bin_accuracies": [0.28, 0.34, 0.39, 0.44, 0.48, 0.52, 0.56, 0.59, 0.61, 0.63],
-            },
-        }
-        new_lfss_res = {
-            "final_metrics": {
-                "NMI_mean": 51.8, "NMI_std": 0.4,
-                "ACC_mean": 58.6, "ACC_std": 0.5,
-                "ARI_mean": 42.1, "ARI_std": 0.5,
-                "NMI_trials": (51.8 + _rng.normal(0, 0.4, 10)).tolist(),
-                "ACC_trials": (58.6 + _rng.normal(0, 0.5, 10)).tolist(),
-                "ARI_trials": (42.1 + _rng.normal(0, 0.5, 10)).tolist(),
-            },
-            "final_stability_bins": {
-                "bin_ids": _bins,
-                "bin_accuracies": [0.39, 0.46, 0.51, 0.56, 0.60, 0.63, 0.66, 0.68, 0.70, 0.72],
-            },
-        }
-        new_ds_note = (
-            "**Lưu ý:** Chưa có checkpoint trong `checkpoints/`. Đang hiển thị khung minh họa "
-            "để kiểm tra `Run All`. Hãy chạy `EXECUTION_MODE = 'train'` trên Colab GPU để thu kết quả thật."
-        )
+    if EXECUTION_MODE != "eval_from_checkpoint":
+        raise ValueError("Chạy notebook Colab/Kaggle để huấn luyện; Marimo chỉ đọc kết quả.")
+    new_byol_res = load_verified(_byol_file, run_name=_byol_cfg.run_name,
+        dataset=DATASET_NAME, method="byol", seed=SEED, warmup_epochs=NEW_DS_EPOCHS,
+        use_noise=False, use_instance_loss=False, use_cluster_loss=False, use_predecessor=False)
+    new_lfss_res = load_verified(_lfss_file, run_name=_lfss_cfg.run_name,
+        dataset=DATASET_NAME, method="lfss", seed=SEED)
+    new_ds_note = "Đã nạp kết quả thật, đúng cấu hình và đủ 1000 epoch."
 
     mo.md(f"**Trạng thái dữ liệu:** {new_ds_note}")
     return new_byol_res, new_ds_note, new_lfss_res
@@ -260,11 +225,8 @@ def _(DATASET_NAME, mo, new_byol_res, new_lfss_res, plt):
             mo.md(f"## Kiểm chứng Quan sát 1 trên miền dữ liệu mới ({DATASET_NAME.upper()})"),
             _fig,
             mo.md(
-                "**Thảo luận:** Tương tự CIFAR-10, độ chính xác phân cụm tăng đơn điệu theo "
-                "độ ổn định của mẫu ngay cả trên miền ảnh chữ số thực tế có nhiều nhiễu rìa. "
-                "Tuy nhiên, do SVHN có mất cân bằng lớp tự nhiên (chữ số `1`, `2` nhiều hơn `0`, `9`), "
-                "tỷ lệ loại trừ cố định $\\delta = 0.1$ và K-means cầu tròn bộc lộ hạn chế nhất định — "
-                "đây cũng là điểm quan trọng được thảo luận ở phần Phê bình (Critical Thinking) trong báo cáo."
+                "Đối chiếu các đường cong thực tế để kiểm tra mối liên hệ giữa độ ổn định và độ chính xác. "
+                "Không giả định trước tính đơn điệu; mất cân bằng lớp và giả định K-means có thể ảnh hưởng kết quả."
             ),
         ]
     )
