@@ -3,7 +3,7 @@
 **Môn học:** Khai thác dữ liệu và ứng dụng (Data Mining and Applications)  
 **Đơn vị:** Bộ môn Khoa học Máy tính, Trường ĐH Khoa học Tự nhiên — ĐHQG TP.HCM  
 **Bài báo lựa chọn:** *Learning from Sample Stability for Deep Clustering (LFSS)* — Zhixin Li, Yuheng Jia, Hui Liu, Junhui Hou (**ICML 2025**, PMLR 267)  
-**Báo cáo chi tiết:** [`Report.pdf`](./docs/Report.pdf)  
+**Báo cáo chi tiết:** [`Report.pdf`](./Report.pdf) — IEEE Conference Format, 12 trang (11 trang nội dung chính)  
 **Project W&B/Forge:** [dm-lab3-lfss-group18](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table)  
 **Model checkpoints:** [Google Drive — LFSS Group 18](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link)
 
@@ -23,8 +23,7 @@
 ```text
 18-/
 ├── README.md                              # Chỉ mục dự án, phân công, hướng dẫn chạy & bảng ánh xạ
-├── docs/
-│   └── Report.pdf                         # Báo cáo IEEE hoàn chỉnh, 10 trang
+├── Report.pdf                             # Báo cáo IEEE Conference, 12 trang (11 trang nội dung chính)
 ├── checkpoints/                           # 11 JSON kết quả cuối, NPZ stability và manifest; không chứa model weights
 ├── requirements.txt                       # Danh sách thư viện và ràng buộc phiên bản
 ├── .gitignore                             # Quy tắc loại trừ cache, checkpoint nặng, log tạm
@@ -171,7 +170,9 @@ Tất cả 11 cấu hình có đủ 1.000 epoch và 10 lần khởi tạo K-mean
 
 ### 6.1. Tài nguyên thực nghiệm
 
-- [Báo cáo IEEE](./docs/Report.pdf)
+Báo cáo được trình bày theo [IEEE Conference Format](https://www.ieee.org/conferences/publishing/templates), sử dụng mẫu LaTeX `IEEEtran` ở chế độ `conference`. PDF gồm 12 trang: 11 trang nội dung chính, trang 12 gồm tài liệu tham khảo rồi phụ lục A. Tài liệu tham khảo và phụ lục không tính vào yêu cầu 10–15 trang nội dung chính. File `Report.pdf` nằm tại thư mục gốc repository, ngang cấp `README.md`, theo [hướng dẫn nộp đồ án](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/clustering-paper/).
+
+- [Báo cáo IEEE](./Report.pdf)
 - [Kết quả JSON, stability NPZ và manifest](./checkpoints/)
 - [Trọng số checkpoint trên Google Drive](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link)
 - [W&B/Forge Dashboard](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table)
