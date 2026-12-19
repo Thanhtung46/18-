@@ -3,7 +3,7 @@
 **Môn học:** Khai thác dữ liệu và ứng dụng (Data Mining and Applications)  
 **Đơn vị:** Bộ môn Khoa học Máy tính, Trường ĐH Khoa học Tự nhiên — ĐHQG TP.HCM  
 **Bài báo lựa chọn:** *Learning from Sample Stability for Deep Clustering (LFSS)* — Zhixin Li, Yuheng Jia, Hui Liu, Junhui Hou (**ICML 2025**, PMLR 267)  
-**Báo cáo chi tiết:** [Report.pdf](./Report.pdf)
+**Báo cáo chi tiết:** [Report.pdf](./Report.pdf)  
 **Project W&B/Forge:** [dm-lab3-lfss-group18](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table)  
 **Model checkpoints:** [Google Drive — LFSS Group 18](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link)
 
