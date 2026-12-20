@@ -3,7 +3,7 @@
 **Môn học:** Khai thác dữ liệu và ứng dụng (Data Mining and Applications)  
 **Đơn vị:** Bộ môn Khoa học Máy tính, Trường ĐH Khoa học Tự nhiên — ĐHQG TP.HCM  
 **Bài báo lựa chọn:** *Learning from Sample Stability for Deep Clustering (LFSS)* — Zhixin Li, Yuheng Jia, Hui Liu, Junhui Hou (**ICML 2025**, PMLR 267)  
-**Báo cáo chi tiết:** [`Report.pdf`](./Report.pdf) — IEEE Conference Format, 12 trang (11 trang nội dung chính)  
+**Báo cáo chi tiết:** [`Report.pdf`](./Report.pdf) — [IEEE Conference Format](https://www.ieee.org/conferences/publishing/templates), 12 trang (11 trang nội dung chính; tài liệu tham khảo và phụ lục ở trang 12)  
 **Project W&B/Forge:** [dm-lab3-lfss-group18](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table)  
 **Model checkpoints:** [Google Drive — LFSS Group 18](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link)
 
@@ -77,7 +77,7 @@
 
 - **Hướng dẫn:** xem Mục 4 và các notebook độc lập trong `notebooks/colab/`.
 
-- **Artifact thực nghiệm:** 11 thư mục run trong [`checkpoints/`](./checkpoints/), mỗi thư mục có `results.json` với đủ 1000 epoch và 10 trial K-means. Run LFSS CIFAR-10 có thêm `stability_snapshots.npz`. [Manifest](./checkpoints/manifest.json) ghi SHA-256 của từng file. Trọng số `latest.pt` không nằm trong gói nộp; nếu cần resume hãy tải đúng checkpoint tại [Google Drive](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link). Quyền truy cập Drive và Forge phụ thuộc cài đặt chia sẻ của nhóm.
+- **Artifact thực nghiệm:** 11 thư mục run trong [`checkpoints/`](./checkpoints/), mỗi thư mục có `results.json` với đủ 1000 epoch và 10 trial K-means. Run LFSS CIFAR-10 có thêm `stability_snapshots.npz`. [Manifest](./checkpoints/manifest.json) ghi SHA-256 của từng file. Trọng số `latest.pt` không nằm trong gói nộp; nếu cần resume hãy tải đúng checkpoint tại [Google Drive](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link). Quyền truy cập Drive và Forge phụ thuộc cài đặt chia sẻ của nhóm. Không commit trọng số `latest.pt`, `best.pt`, secret, log tạm hoặc dữ liệu tải về lên GitHub.
 - **Nguồn & phiên bản dữ liệu (tự động tải trong `src/utils.py`):**
   - **CIFAR-10** (train + test = 60,000 ảnh $32\times 32\times 3$, 10 lớp): `cifar-10-python.tar.gz` — [University of Toronto](https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz).
   - **SVHN** (tập test = 26,032 ảnh $32\times 32\times 3$, 10 lớp chữ số): `test_32x32.mat` — [Stanford UFLDL](http://ufldl.stanford.edu/housenumbers/test_32x32.mat).
@@ -167,17 +167,6 @@ Tất cả 11 cấu hình có đủ 1.000 epoch và 10 lần khởi tạo K-mean
 | 11 | SVHN | LFSS (δ=0.1) | 55.64 ± 0.010 | 43.92 ± 0.004 | 37.97 ± 0.008 | [JSON](./checkpoints/exp3_svhn_lfss_seed42/results.json) |
 
 **Nhận xét:** LFSS chuẩn cải thiện NMI, ACC và ARI so với BYOL trên cả CIFAR-10 và SVHN. Tuy nhiên kết quả CIFAR-10 chưa đạt mức báo cáo trong bài gốc. Khi bỏ predecessor, điểm số của nhóm cao hơn LFSS chuẩn; đây là kết quả quan sát cần được kiểm chứng thêm, không phải bằng chứng rằng predecessor luôn làm giảm hiệu năng. Các thí nghiệm dùng một training seed (42); SD ở bảng đo biến thiên do khởi tạo K-means, không đo biến thiên giữa nhiều lần huấn luyện độc lập.
-
-### 6.1. Tài nguyên thực nghiệm
-
-Báo cáo được trình bày theo [IEEE Conference Format](https://www.ieee.org/conferences/publishing/templates), sử dụng mẫu LaTeX `IEEEtran` ở chế độ `conference`. PDF gồm 12 trang: 11 trang nội dung chính, trang 12 gồm tài liệu tham khảo rồi phụ lục A. Tài liệu tham khảo và phụ lục không tính vào yêu cầu 10–15 trang nội dung chính. File `Report.pdf` nằm tại thư mục gốc repository, ngang cấp `README.md`, theo [hướng dẫn nộp đồ án](https://hcmus-cs-ta.github.io/lab-book/data-mining/projects/clustering-paper/).
-
-- [Báo cáo IEEE](./Report.pdf)
-- [Kết quả JSON, stability NPZ và manifest](./checkpoints/)
-- [Trọng số checkpoint trên Google Drive](https://drive.google.com/drive/folders/1yc_6338B9pZlyQN54BG6hFxrLooephky?usp=drive_link)
-- [W&B/Forge Dashboard](https://forge.coreweave.com/wandb/stephent-hcmus/dm-lab3-lfss-group18/table)
-
-GitHub chỉ lưu dữ liệu kết quả có kích thước nhỏ; không commit `latest.pt`, `best.pt`, secrets, logs tạm hoặc dataset tải về. Trọng số được lưu riêng trên Drive. Người tái lập cần quyền truy cập phù hợp vào kho lưu trữ nếu muốn tiếp tục huấn luyện.
 
 ---
 
